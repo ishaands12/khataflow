@@ -209,7 +209,7 @@ def interpret_mercury(text, last_customer=None):
     key = os.environ.get('INCEPTION_API_KEY', '').strip()
     if not key:
         return {'model_used': False, 'reason': 'Inception API key is not configured.'}
-    prompt = """You interpret Indian merchant bookkeeping messages in Hindi, Hinglish or English.
+    prompt = """You interpret Indian merchant bookkeeping messages in Hindi, Hinglish, English, Gujarati, Bengali, Tamil or another Indian language. Customer names may be in any script; return them as spoken.
 Return ONLY a JSON object with keys intent, customer, use_previous_customer, sale_rupees, paid_rupees, items.
 items is an array of objects {name, quantity, unit} for products sold, only when a product and positive whole-number quantity are explicitly spoken; otherwise an empty array. Copy the spoken product name and unit; do not invent or guess quantity. Never treat a currency amount as item quantity.
 intent must be sale, payment, balance, today, or unknown. customer is the explicitly spoken name or null.

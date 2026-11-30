@@ -297,13 +297,13 @@ class Handler(SimpleHTTPRequestHandler):
                 self.json_response(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
         elif self.path.startswith("/api/"):
             self.json_response(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found."})
-        elif self.path.split("?", 1)[0] in ("/", "/index.html", "/app.js", "/parser.js", "/scenarios.js", "/styles.css", "/favicon.ico"):
+        elif self.path.split("?", 1)[0] in ("/", "/index.html", "/app.js", "/parser.js", "/i18n.js", "/scenarios.js", "/styles.css", "/favicon.ico"):
             super().do_GET()
         else:
             self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_HEAD(self):
-        if self.path.split("?", 1)[0] in ("/", "/index.html", "/app.js", "/parser.js", "/scenarios.js", "/styles.css", "/favicon.ico"):
+        if self.path.split("?", 1)[0] in ("/", "/index.html", "/app.js", "/parser.js", "/i18n.js", "/scenarios.js", "/styles.css", "/favicon.ico"):
             super().do_HEAD()
         else:
             self.send_error(HTTPStatus.NOT_FOUND)

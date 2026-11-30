@@ -101,6 +101,29 @@ check('Mujhe yaad nahi payment 5000 thi ya 15000', {intent:'unknown', issue:'con
 check('रमेश को -5000 का माल दिया', {issue:'invalid_amount', sale_paise:null});
 check('Meena ko 5000.123 ka maal diya', {issue:'invalid_amount', sale_paise:null});
 
+// Gujarati, Bengali and Tamil: native digits, case endings on names, regional verbs.
+check('রমেশ শর্মাকে 15000 টাকার মাল দিলাম, 5000 টাকা পেলাম, বাকি শুক্রবার পর্যন্ত', {intent:'sale', customer:'Ramesh Sharma', sale_paise:rs(15000), paid_paise:rs(5000), due_date:'2026-12-04'});
+check('মীনাকে ১২,৫০০ টাকার মাল দিলাম', {intent:'sale', customer:'Meena Gupta', sale_paise:rs(12500), paid_assumed:true});
+check('মীনা 2,000 টাকা পাঠিয়েছে', {intent:'payment', customer:'Meena Gupta', paid_paise:rs(2000)});
+check('মীনার কত বাকি?', {intent:'balance', customer:'Meena Gupta'});
+check('বিকাশকে দেড় লাখ টাকার মাল বাকিতে দিলাম', {intent:'sale', isNew:true, sale_paise:rs(150000), paid_paise:0});
+check('সুরেশকে 3 প্যাকেট চা দিলাম, 900 টাকার, পুরো ক্যাশ', {items:'3:3', sale_paise:rs(900), paid_paise:rs(900)});
+check('મીનાબેનને 15,000નો માલ આપ્યો, 5,000 આવ્યા, બાકી શુક્રવાર સુધી', {intent:'sale', customer:'Meena Gupta', sale_paise:rs(15000), paid_paise:rs(5000), due_date:'2026-12-04'});
+check('મીનાએ 2,000 મોકલ્યા', {intent:'payment', customer:'Meena Gupta', paid_paise:rs(2000)});
+check('સુરેશનું કેટલું બાકી છે?', {intent:'balance', customer:'Suresh Kumar'});
+check('મીનાને ૧૨,૫૦૦નો માલ આપ્યો, ૫,૦૦૦ આવ્યા', {sale_paise:rs(12500), paid_paise:rs(5000)});
+check('સુરેશને 5 કિલો ખાંડ આપી, 300 રૂપિયાની', {items:'5:2', sale_paise:rs(300)});
+check('મીનાને દોઢ લાખનો માલ ઉધાર આપ્યો', {sale_paise:rs(150000), paid_paise:0});
+check('மீனாவுக்கு 15,000 ரூபாய் சரக்கு கொடுத்தேன், 5,000 ரூபாய் வந்தது, பாக்கி வெள்ளிக்கிழமை வரை', {intent:'sale', customer:'Meena Gupta', sale_paise:rs(15000), paid_paise:rs(5000), due_date:'2026-12-04'});
+check('மீனா 2,000 ரூபாய் அனுப்பினார்', {intent:'payment', customer:'Meena Gupta', paid_paise:rs(2000)});
+check('சுரேஷ் பாக்கி எவ்வளவு?', {intent:'balance', customer:'Suresh Kumar'});
+check('சுரேஷுக்கு 2 மூட்டை அரிசி கொடுத்தேன், 4000 ரூபாய்க்கு', {items:'2:1', sale_paise:rs(4000)});
+check('மீனாவுக்கு 5000 ரூபாய் கொடுத்தேன்', {intent:'outgoing'});
+for (const yes of ['হ্যাঁ', 'હા', 'ஆமாம்']) assert.ok(P.isAffirmative(yes), yes);
+for (const no of ['বাতিল', 'રદ કરો', 'ரத்து']) assert.ok(P.isCancel(no), no);
+assert.equal(P.nameKey('ரமேஷ்'), P.nameKey('Ramesh'));
+assert.equal(P.nameKey('রমেশ'), P.nameKey('रमेश'));
+
 // Confirmations, as Wispr Flow writes them (capitalised, punctuated).
 for (const yes of ['Haan.', 'haan ji', 'Yes, save it.', 'Theek hai', 'हाँ', 'Save kar do.']) assert.ok(P.isAffirmative(yes), yes);
 for (const no of ['Cancel.', 'nahi', 'Rehne do', 'रद्द करो']) assert.ok(P.isCancel(no), no);

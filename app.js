@@ -1,5 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
+const I18N = window.KhataI18n;
+const t = (key, vars) => I18N.t(key, vars);
+const locale = () => I18N.info().locale;
 let state = { customers: [], transactions: [] };
 let pending = null;
 let lastConfirmedCustomerId = null;
@@ -10,30 +13,34 @@ let listening = false;
 let voiceMode = false;
 let voiceSound = true;
 let availableVoices = [];
+let userPickedVoice = false;
 function updateVoices(){
-  if(!('speechSynthesis' in window)){$('voice-note').textContent='Speech output is unavailable in this browser.';return;}
+  if(!('speechSynthesis' in window)){$('voice-note').textContent=t('voice.unavailable');return;}
   availableVoices=window.speechSynthesis.getVoices();
-  const select=$('voice-choice');const previous=select.value;
-  select.replaceChildren(new Option('Device default',''));
+  const select=$('voice-choice');const previous=userPickedVoice?select.value:'';
+  select.replaceChildren(new Option(t('voice.default'),''));
   const ordered=[...availableVoices].sort((a,b)=>voiceRank(b)-voiceRank(a));
   for(const v of ordered)select.add(new Option(`${v.name} · ${v.lang}`,v.voiceURI));
   if(previous && ordered.some(v=>v.voiceURI===previous))select.value=previous;
-  else {const preferred=ordered.find(v=>voiceRank(v)>0);if(preferred)select.value=preferred.voiceURI;}
-  $('voice-note').textContent=ordered.length?'Choose and preview a voice available on this device.':'No device voices found yet; try again after voices load.';
+  else {const preferred=ordered.find(v=>voiceRank(v)>=60);if(preferred)select.value=preferred.voiceURI;}
+  $('voice-note').textContent=ordered.length?t('voice.choose'):t('voice.none');
 }
-function voiceRank(v){const lang=v.lang.toLowerCase();const name=v.name.toLowerCase();return (lang.startsWith('hi')?70:lang==='en-in'?90:0)+(/natural|neural|premium|enhanced/.test(name)?40:0)+(/google/.test(name)?5:0);}
+// Prefer a voice in the interface language, then Indian English, then high-quality voices.
+function voiceRank(v){const lang=v.lang.toLowerCase().replace('_','-');const want=I18N.info().speech.toLowerCase();const name=v.name.toLowerCase();return (lang===want?100:lang.slice(0,2)===want.slice(0,2)?70:lang==='en-in'?30:0)+(/natural|neural|premium|enhanced/.test(name)?40:0)+(/google/.test(name)?5:0);}
 function speakText(text){
   if(!voiceSound || !('speechSynthesis' in window))return;
   const u=new SpeechSynthesisUtterance(text);const selected=availableVoices.find(v=>v.voiceURI===$('voice-choice').value);
-  if(selected){u.voice=selected;u.lang=selected.lang;}else u.lang='hi-IN';
+  if(selected){u.voice=selected;u.lang=selected.lang;}else u.lang=I18N.info().speech;
   u.rate=0.96;u.pitch=1;window.speechSynthesis.cancel();window.speechSynthesis.speak(u);
 }
 if('speechSynthesis' in window){window.speechSynthesis.addEventListener('voiceschanged',updateVoices);updateVoices();}else updateVoices();
-$('voice-preview').addEventListener('click',()=>{const v=availableVoices.find(x=>x.voiceURI===$('voice-choice').value);speakText(v && v.lang.toLowerCase().startsWith('en')?'Hello! I can help you keep track of your shop accounts.':'नमस्ते! मैं आपकी दुकान का हिसाब रखने में मदद करूँगी।');});
+$('voice-choice').addEventListener('change',()=>{userPickedVoice=true;});
+$('voice-preview').addEventListener('click',()=>speakText(t('voice.previewText')));
 const money = paise => '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', {maximumFractionDigits: 2});
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const numberValue = value => { const cleaned = String(value).replace(/,/g, '').trim(); if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null; const parts=cleaned.split('.'); const paise=Number(parts[0])*100+Number((parts[1]||'').padEnd(2,'0')); return Number.isSafeInteger(paise) && paise<=100000000000 ? paise : null; };
-$('today').textContent = new Intl.DateTimeFormat('en-IN',{weekday:'short',day:'numeric',month:'short'}).format(new Date());
+function renderToday(){$('today').textContent = new Intl.DateTimeFormat(locale(),{weekday:'short',day:'numeric',month:'short'}).format(new Date());}
+renderToday();
 function message(text, who='assistant', speak=false) {
   const row=document.createElement('div'); row.className='message '+who;
   if(who==='assistant'){const a=document.createElement('span');a.className='avatar';a.textContent='ब';row.append(a);}
@@ -57,18 +64,20 @@ function showPage(){
   if(voiceMode&&window.matchMedia&&matchMedia('(pointer:fine)').matches)setTimeout(()=>{if(!isEditable(document.activeElement))$('utterance').focus({preventScroll:true});},60);
 }
 window.addEventListener('hashchange',showPage);showPage();
-$('voice-sound').addEventListener('click',()=>{voiceSound=!voiceSound;$('voice-sound').textContent=voiceSound?'Sound on':'Sound off';$('voice-sound').setAttribute('aria-pressed',String(voiceSound));if(!voiceSound && 'speechSynthesis' in window)window.speechSynthesis.cancel();});
+function renderSound(){$('voice-sound').textContent=voiceSound?t('sound.on'):t('sound.off');$('voice-sound').setAttribute('aria-pressed',String(voiceSound));}
+$('voice-sound').addEventListener('click',()=>{voiceSound=!voiceSound;renderSound();if(!voiceSound && 'speechSynthesis' in window)window.speechSynthesis.cancel();});
+renderSound();
 function renderState() {
-  $('demo-notice').textContent=state.demo_data?'Synthetic demo records are included.':'No seeded demo records are included.';
+  $('demo-notice').textContent=state.demo_data?t('demo.included'):t('demo.none');
   $('collections').textContent=money(state.today_collections_paise);
   $('outstanding').textContent=money(state.total_outstanding_paise);
-  $('customer-count').textContent=state.customers.length+' customers';
-  $('customers').innerHTML=state.customers.length?state.customers.map(c=>`<div class="customer"><span class="initial">${escapeHTML(c.name.slice(0,1).toUpperCase())}</span><div class="customer-name">${escapeHTML(c.name)}<small>Customer khata</small></div><div class="customer-amount">${money(c.outstanding_paise)}<small>outstanding</small></div></div>`).join(''):'<p class="muted">No customers yet.</p>';
-  $('recent-ledger').innerHTML=state.transactions.length?state.transactions.map(t=>`<div class="customer"><div class="customer-name">${escapeHTML(t.customer_name)}<small>${escapeHTML(t.occurred_on || (t.created_at||'').slice(0,10))} · ${t.type==='sale'?'Sale':'Payment'}${/demo|seed example/i.test(t.note||'')?' · DEMO':''}</small></div><div class="customer-amount">${t.type==='sale'?money(t.sale_paise):money(t.paid_paise)}<small>${t.type==='sale'?'Sale · '+money(t.paid_paise)+' received':'Payment received'}</small></div></div>`).join(''):'<p class="muted">No ledger entries yet.</p>';
+  $('customer-count').textContent=t('customers.count',{n:state.customers.length});
+  $('customers').innerHTML=state.customers.length?state.customers.map(c=>`<div class="customer"><span class="initial">${escapeHTML(c.name.slice(0,1).toUpperCase())}</span><div class="customer-name">${escapeHTML(c.name)}<small>${escapeHTML(t('cust.khata'))}</small></div><div class="customer-amount">${money(c.outstanding_paise)}<small>${escapeHTML(t('cust.outstanding'))}</small></div></div>`).join(''):`<p class="muted">${escapeHTML(t('cust.none'))}</p>`;
+  $('recent-ledger').innerHTML=state.transactions.length?state.transactions.map(x=>`<div class="customer"><div class="customer-name">${escapeHTML(x.customer_name)}<small>${escapeHTML(x.occurred_on || (x.created_at||'').slice(0,10))} · ${escapeHTML(x.type==='sale'?t('tx.sale'):t('tx.payment'))}${/demo|seed example/i.test(x.note||'')?' · '+escapeHTML(t('tx.demo')):''}</small></div><div class="customer-amount">${x.type==='sale'?money(x.sale_paise):money(x.paid_paise)}<small>${escapeHTML(x.type==='sale'?t('tx.saleReceived',{amount:money(x.paid_paise)}):t('tx.paymentReceived'))}</small></div></div>`).join(''):`<p class="muted">${escapeHTML(t('tx.none'))}</p>`;
 }
-async function refresh() { const res=await fetch('/api/state'); if(!res.ok) throw new Error('Could not load the ledger.');state=await res.json();renderState(); }
-// Offline understanding lives in parser.js (KhataParser): Hindi/Hinglish/English
-// numbers, amount roles, names, items and dates. These wrappers keep call sites small.
+async function refresh() { const res=await fetch('/api/state'); if(!res.ok) throw new Error(t('err.ledger'));state=await res.json();renderState(); }
+// Offline understanding lives in parser.js (KhataParser): six languages' numbers,
+// amount roles, names, items and dates. These wrappers keep call sites small.
 const normalise = text => KhataParser.normalise(text);
 const isAffirmative = text => KhataParser.isAffirmative(text);
 const isCancel = text => KhataParser.isCancel(text);
@@ -78,25 +87,26 @@ function findInterpretedCustomer(name){const r=KhataParser.matchCustomer(name,st
 function showReview() {
   if(!pending){$('review').hidden=true;$('review').innerHTML='';return;}
   $('review').hidden=false;
+  const e=k=>escapeHTML(t(k));
   const options=state.customers.map(c=>`<option value="${c.id}" ${pending.customer_id===c.id?'selected':''}>${escapeHTML(c.name)}</option>`).join('');
-  $('review').innerHTML=`<p class="eyebrow">CHECK BEFORE SAVING</p><h3>${pending.type==='sale'?'Let’s check that sale.':'Let’s check that payment.'}</h3><p>Nothing is saved yet. Edit any detail or say “haan” to save.</p>${pending.assumedNoPayment?'<p id="payment-assumption">No payment mentioned: ₹0 received is assumed. Change it if needed.</p>':''}<div class="review-grid"><label>Transaction date<input id="review-occurred" type="date" value="${escapeHTML(pending.occurred||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))}"></label><label>Customer<select id="review-customer"><option value="">Select customer</option>${options}<option value="new" ${pending.newName?'selected':''}>+ New customer</option></select></label><label id="new-name-label" ${pending.newName?'':'hidden'}>New customer name<input id="review-name" value="${escapeHTML(pending.newName||'')}" placeholder="Full name"></label>${pending.type==='sale'?`<label>Sale amount (₹)<input id="review-sale" type="number" min="0" step="0.01" value="${pending.sale??''}" placeholder="Enter amount"></label>`:''}<label>Payment received (₹)<input id="review-paid" type="number" min="0" step="0.01" value="${pending.paid??''}" placeholder="Enter amount"></label>${pending.type==='sale'?`<label>Expected date (optional)<input id="review-due" type="date" value="${escapeHTML(pending.due||'')}"></label>`:''}</div><p class="remaining" id="review-remaining"></p><div class="review-buttons"><button class="primary" id="review-confirm">Confirm & save</button><button id="review-cancel">Cancel</button></div>`;
+  $('review').innerHTML=`<p class="eyebrow">${e('review.eyebrow')}</p><h3>${pending.type==='sale'?e('review.saleTitle'):e('review.payTitle')}</h3><p>${e('review.notSaved')}</p>${pending.assumedNoPayment?`<p id="payment-assumption">${e('review.assumed')}</p>`:''}<div class="review-grid"><label>${e('review.date')}<input id="review-occurred" type="date" value="${escapeHTML(pending.occurred||KhataParser.istToday())}"></label><label>${e('review.customer')}<select id="review-customer"><option value="">${e('review.select')}</option>${options}<option value="new" ${pending.newName?'selected':''}>${e('review.newOpt')}</option></select></label><label id="new-name-label" ${pending.newName?'':'hidden'}>${e('review.newName')}<input id="review-name" value="${escapeHTML(pending.newName||'')}" placeholder="${e('review.fullName')}"></label>${pending.type==='sale'?`<label>${e('review.sale')}<input id="review-sale" type="number" min="0" step="0.01" value="${pending.sale??''}" placeholder="${e('review.enter')}"></label>`:''}<label>${e('review.paid')}<input id="review-paid" type="number" min="0" step="0.01" value="${pending.paid??''}" placeholder="${e('review.enter')}"></label>${pending.type==='sale'?`<label>${e('review.due')}<input id="review-due" type="date" value="${escapeHTML(pending.due||'')}"></label>`:''}</div><p class="remaining" id="review-remaining"></p><div class="review-buttons"><button class="primary" id="review-confirm">${e('review.confirm')}</button><button id="review-cancel">${e('review.cancel')}</button></div>`;
   if(pending.type==='sale'){
-    const container=document.createElement('div');container.id='review-items';container.innerHTML='<p><strong>Stock items sold</strong> <small>Optional · stock changes when you save</small></p><div id="review-item-rows"></div><button type="button" id="add-review-item">+ Add an item</button>';
+    const container=document.createElement('div');container.id='review-items';container.innerHTML=`<p><strong>${e('review.items')}</strong> <small>${e('review.itemsNote')}</small></p><div id="review-item-rows"></div><button type="button" id="add-review-item">${e('review.addItem')}</button>`;
     $('review-remaining').before(container);
     for(const line of (pending.items||[]))addReviewItem(line);
     $('add-review-item').addEventListener('click',()=>addReviewItem({}));
   }
   const customer=$('review-customer');customer.addEventListener('change',()=>{$('new-name-label').hidden=customer.value!=='new';});
-  const update=()=>{const s=numberValue($('review-sale')?.value??''), p=numberValue($('review-paid').value);$('review-remaining').textContent=pending.type==='sale' && s!==null && p!==null && p<=s?'For this sale, balance: '+money(s-p):'Please check all figures before saving.';};
+  const update=()=>{const s=numberValue($('review-sale')?.value??''), p=numberValue($('review-paid').value);$('review-remaining').textContent=pending.type==='sale' && s!==null && p!==null && p<=s?t('review.balance',{amount:money(s-p)}):t('review.check');};
   $('review-paid').addEventListener('input',()=>{pending.assumedNoPayment=false;const note=$('payment-assumption');if(note)note.remove();update();});$('review-sale')?.addEventListener('input',update);update();
-  $('review-confirm').addEventListener('click',saveReview);$('review-cancel').addEventListener('click',()=>{if(savingReview){message('Please wait for the save to finish.');return;}pending=null;showReview();message('The draft was cancelled. Nothing was saved.');});
+  $('review-confirm').addEventListener('click',saveReview);$('review-cancel').addEventListener('click',()=>{if(savingReview){message(t('review.waitSave'));return;}pending=null;showReview();message(t('review.cancelled'));});
 }
 function addReviewItem(line={}){
   const row=document.createElement('div');row.className='review-grid stock-review-row';
   const matches=stockItems.filter(x=>normalise(x.name)===normalise(line.name||''));
   const matched=matches.length===1 && (!line.unit || normalise(line.unit)===normalise(matches[0].unit))?matches[0]:null;
   const id=line.stock_id||matched?.id||'';
-  row.innerHTML=`<label>Stock item<select class="review-item-select"><option value="">Select item${line.name?' for '+escapeHTML(line.name):''}</option>${stockItems.map(x=>`<option value="${x.id}" ${Number(id)===x.id?'selected':''}>${escapeHTML(x.name)} (${x.quantity} ${escapeHTML(x.unit)} available)</option>`).join('')}</select></label><label>Quantity<input class="review-item-quantity" type="number" min="1" step="1" value="${escapeHTML(line.quantity??'')}"></label><button type="button" class="remove-review-item">Remove item</button>`;
+  row.innerHTML=`<label>${escapeHTML(t('item.stock'))}<select class="review-item-select"><option value="">${escapeHTML(line.name?t('item.selectFor',{name:line.name}):t('item.select'))}</option>${stockItems.map(x=>`<option value="${x.id}" ${Number(id)===x.id?'selected':''}>${escapeHTML(t('item.available',{name:x.name,qty:x.quantity,unit:x.unit}))}</option>`).join('')}</select></label><label>${escapeHTML(t('item.qty'))}<input class="review-item-quantity" type="number" min="1" step="1" value="${escapeHTML(line.quantity??'')}"></label><button type="button" class="remove-review-item">${escapeHTML(t('item.remove'))}</button>`;
   row.dataset.name=line.name||'';
   row.querySelector('.remove-review-item').addEventListener('click',()=>row.remove());
   $('review-item-rows').append(row);
@@ -108,25 +118,26 @@ async function saveReview(){
   const name=$('review-name')?.value.trim();
   const sale=pending.type==='sale'?numberValue($('review-sale').value):0;
   const paid=numberValue($('review-paid').value);
-  if(!select || (select==='new'&&!name)){message('Please choose a customer or enter their name before saving.');return;}
-  if(sale===null || paid===null || (pending.type==='sale' && (sale<=0||paid>sale)) || (pending.type==='payment'&&paid<=0)) {message('Please check the amounts. A payment cannot exceed the sale or be empty.');return;}
-  if(!$('review-occurred').value){message('Please provide the transaction date before saving.');return;}
+  if(!select || (select==='new'&&!name)){message(t('save.chooseCustomer'));return;}
+  if(sale===null || paid===null || (pending.type==='sale' && (sale<=0||paid>sale)) || (pending.type==='payment'&&paid<=0)) {message(t('save.checkAmounts'));return;}
+  if(!$('review-occurred').value){message(t('save.date'));return;}
   const payload={idempotency_key:pending.key,type:pending.type,occurred_on:$('review-occurred').value,sale_paise:sale,paid_paise:paid,due_date:pending.type==='sale'?$('review-due').value||null:null,note:''};
   if(pending.type==='sale'){
     payload.items=captureReviewItems().map(({stock_id,quantity})=>({stock_id,quantity}));
-    if(payload.items.some(x=>!Number.isInteger(x.stock_id)||x.stock_id<=0||!Number.isInteger(x.quantity)||x.quantity<=0)){message('Please choose a stock item and enter a whole quantity, or remove that row.');return;}
-    if(new Set(payload.items.map(x=>x.stock_id)).size!==payload.items.length){message('Combine quantities for the same stock item into one row.');return;}
+    if(payload.items.some(x=>!Number.isInteger(x.stock_id)||x.stock_id<=0||!Number.isInteger(x.quantity)||x.quantity<=0)){message(t('save.itemRow'));return;}
+    if(new Set(payload.items.map(x=>x.stock_id)).size!==payload.items.length){message(t('save.combine'));return;}
   }
   if(select==='new')payload.customer_name=name;else payload.customer_id=Number(select);
   const btn=$('review-confirm');btn.disabled=true;savingReview=true;
-  try {const res=await fetch('/api/transactions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await res.json();if(!res.ok)throw new Error(result.error||'Could not save.');state=result.state;renderState();const customer=state.customers.find(c=>c.id===Number(select))||state.customers.find(c=>c.name===name);lastConfirmedCustomerId=customer?.id||null;const hadItems=payload.items?.length;pending=null;showReview();if(hadItems){await loadStock().catch(()=>{stockLoaded=false;});if(stockLoaded && (!$('order-draft').value.trim() || $('order-draft').value===lastGeneratedOrder))prepareOrder(false);}message(`Save ho gaya. ${customer?.name||'Customer'} ka total baaki ${money(customer?.outstanding_paise)} hai.`, 'assistant', true);}catch(err){message('Could not save: '+err.message);btn.disabled=false;}finally{savingReview=false;}
+  try {const res=await fetch('/api/transactions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await res.json();if(!res.ok)throw new Error(result.error||'Could not save.');state=result.state;renderState();const customer=state.customers.find(c=>c.id===Number(select))||state.customers.find(c=>c.name===name);lastConfirmedCustomerId=customer?.id||null;const hadItems=payload.items?.length;pending=null;showReview();if(hadItems){await loadStock().catch(()=>{stockLoaded=false;});if(stockLoaded && (!$('order-draft').value.trim() || $('order-draft').value===lastGeneratedOrder))prepareOrder(false);}message(t('save.done',{name:customer?.name||t('save.customer'),amount:money(customer?.outstanding_paise)}), 'assistant', true);}catch(err){message(t('save.failed',{msg:err.message}));btn.disabled=false;}finally{savingReview=false;}
 }
 // ---------------------------------------------------------------- assistant ---
 const newKey=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random();
 const toRupees=paise=>paise==null?'':paise/100;
 const toPaise=rupees=>rupees===''||rupees==null||Number.isNaN(Number(rupees))?null:Math.round(Number(rupees)*100);
 const istToday=()=>KhataParser.istToday();
-const dayLabel=iso=>{try{return new Intl.DateTimeFormat('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(iso+'T00:00:00Z'));}catch(e){return iso;}};
+const dayLabel=iso=>{try{return new Intl.DateTimeFormat(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(iso+'T00:00:00Z'));}catch(e){return iso;}};
+const weekdayName=iso=>{try{return new Intl.DateTimeFormat(locale(),{weekday:'long',timeZone:'UTC'}).format(new Date(iso+'T00:00:00Z'));}catch(e){return '';}};
 let capabilities={mercury:false};
 function lastCustomer(){return state.customers.find(c=>c.id===lastConfirmedCustomerId)||null;}
 function parseLocal(text){return KhataParser.parse(text,{customers:state.customers,stock:stockItems,lastCustomer:lastCustomer(),today:istToday()});}
@@ -154,49 +165,49 @@ function draftFromParse(p,source){
     issues:p.issues||[],dateUnclear:(p.date_unclear||[]).length>0,balanceSpoken:p.balance_paise};
 }
 
-function customerLabel(d){const c=state.customers.find(x=>x.id===d.customer_id);if(c)return c.name;if(d.newName)return d.newName+' (naya customer)';return null;}
-// One short, speakable confirmation: what was understood, then only the questions that matter.
+function customerLabel(d){const c=state.customers.find(x=>x.id===d.customer_id);if(c)return c.name;if(d.newName)return t('draft.newCustomer',{name:d.newName});return null;}
+// One short, speakable confirmation in the interface language: what was understood, then only the questions that matter.
 function describeDraft(d){
   const who=customerLabel(d),sale=toPaise(d.sale),paid=toPaise(d.paid);
   const when=d.occurred&&d.occurred!==istToday()?` (${dayLabel(d.occurred)})`:'';
   let line;
   if(d.type==='sale'){
-    const bits=[`${sale!=null?money(sale):'?'} ka maal`];
-    if(d.items?.length)bits.push(d.items.map(i=>`${i.quantity} ${i.unit||''} ${stockName(i.stock_id)||i.name||'item'}`.replace(/\s+/g,' ').trim()).join(', '));
-    if(paid!=null&&paid>0)bits.push(`${money(paid)} mile`);
-    if(sale!=null&&paid!=null&&paid<=sale)bits.push(sale-paid>0?`baaki ${money(sale-paid)}`:'poora payment');
-    if(d.due&&sale!=null&&paid!=null&&sale>paid)bits.push(`${dayLabel(d.due)} tak`);
-    line=`${who||'Customer?'}${when} — ${bits.join(' · ')}.`;
-  }else line=`${who||d.spoken||'Customer?'}${when} se ${paid!=null?money(paid):'?'} aaye.`;
+    const bits=[t('draft.goods',{amount:sale!=null?money(sale):'?'})];
+    if(d.items?.length)bits.push(d.items.map(i=>`${i.quantity} ${i.unit||''} ${stockName(i.stock_id)||i.name||t('draft.item')}`.replace(/\s+/g,' ').trim()).join(', '));
+    if(paid!=null&&paid>0)bits.push(t('draft.got',{amount:money(paid)}));
+    if(sale!=null&&paid!=null&&paid<=sale)bits.push(sale-paid>0?t('draft.balance',{amount:money(sale-paid)}):t('draft.full'));
+    if(d.due&&sale!=null&&paid!=null&&sale>paid)bits.push(t('draft.until',{date:dayLabel(d.due)}));
+    line=t('draft.saleLine',{who:who||t('draft.customerQ'),when,details:bits.join(' · ')});
+  }else line=t('draft.paymentLine',{who:who||d.spoken||t('draft.customerQ'),when,amount:paid!=null?money(paid):'?'});
   const ask=[];
   if(!who){
-    if(d.candidates?.length>1)ask.push(`Kaun se ${d.spoken||'customer'}: ${d.candidates.map(c=>c.name).join(' ya ')}?`);
-    else if(d.type==='payment'&&d.spoken)ask.push(`${d.spoken} khate mein nahi mile — customer chuniye.`);
-    else ask.push('Customer ka naam bataiye.');
+    if(d.candidates?.length>1)ask.push(t('ask.which',{name:d.spoken||t('review.customer'),options:d.candidates.map(c=>c.name).join(t('ask.or'))}));
+    else if(d.type==='payment'&&d.spoken)ask.push(t('ask.notFound',{name:d.spoken}));
+    else ask.push(t('ask.name'));
   }
   const issues=d.issues||[];
-  if(d.type==='sale'&&sale==null)ask.push(issues.includes('unclear_sale_amount')?'Sale amount clear nahi hua — kitne ka maal tha?':'Kitne ka maal tha?');
-  if(paid==null)ask.push(d.type==='sale'?'Kitne paise mile?':'Kitne paise aaye?');
-  if(issues.includes('unclear_amount'))ask.push('Ek amount ka matlab clear nahi hua — please check.');
-  if(issues.includes('balance_mismatch')&&sale!=null&&paid!=null&&d.balanceSpoken!=null)ask.push(`Dhyan dein: ${money(sale)} − ${money(paid)} = ${money(sale-paid)}, par aapne baaki ${money(d.balanceSpoken)} bola.`);
-  if(d.type==='sale'&&sale!=null&&paid!=null&&paid>sale)ask.push('Payment sale se zyada hai — check kijiye.');
-  if(d.dateUnclear)ask.push('“Kal” — beeta hua kal ya aane wala? Date check kar lijiye.');
-  if(d.items?.some(i=>!i.stock_id))ask.push('Ek item stock mein nahi mila — list se chuniye.');
-  if(!ask.length)ask.push(d.assumedNoPayment?'Koi payment nahi suni, isliye ₹0 maana. Save karoon? “Haan” boliye.':'Save karoon? “Haan” boliye.');
+  if(d.type==='sale'&&sale==null)ask.push(issues.includes('unclear_sale_amount')?t('ask.saleUnclear'):t('ask.sale'));
+  if(paid==null)ask.push(d.type==='sale'?t('ask.paidSale'):t('ask.paidPay'));
+  if(issues.includes('unclear_amount'))ask.push(t('ask.unclearAmount'));
+  if(issues.includes('balance_mismatch')&&sale!=null&&paid!=null&&d.balanceSpoken!=null)ask.push(t('ask.mismatch',{sale:money(sale),paid:money(paid),diff:money(sale-paid),spoken:money(d.balanceSpoken)}));
+  if(d.type==='sale'&&sale!=null&&paid!=null&&paid>sale)ask.push(t('ask.exceeds'));
+  if(d.dateUnclear)ask.push(t('ask.kal'));
+  if(d.items?.some(i=>!i.stock_id))ask.push(t('ask.itemMissing'));
+  if(!ask.length)ask.push(d.assumedNoPayment?t('ask.saveAssumed'):t('ask.save'));
   return line+' '+ask.join(' ');
 }
 
-const CORRECTION_WORDS=/\b(nahi|nahin|galat|sorry|actually|matlab|correction|instead|not|no|wait|ruko|sahi)\b|नहीं|नही|गलत|मतलब/;
+const CORRECTION_WORDS=/\b(nahi|nahin|galat|sorry|actually|matlab|correction|instead|not|no|wait|ruko|sahi)\b|नहीं|नही|गलत|मतलब|না|ভুল|નહીં|ના|ખોટું|இல்லை|தவறு|வேண்டாம்/;
 // Apply a spoken follow-up ("nahi, 6000 aaye the", "Sharma wale", "Friday tak") to the open draft.
 function applyCorrection(text){
   syncPendingFromForm();
-  const p=parseLocal(text),d=pending,changes=[],t=normalise(text);
+  const p=parseLocal(text),d=pending,changes=[],low=normalise(text);
   const amounts=p.amounts||[];
   const sameCustomer=c=>c&&((c.match&&c.match.id===d.customer_id)||(!c.match&&c.spoken&&normalise(c.spoken)===normalise(d.newName||'')));
   // A complete new transaction for someone else is not a correction.
-  if(amounts.length&&(p.customer.match||p.customer.isNew)&&!p.customer.previous&&!sameCustomer(p.customer)&&!CORRECTION_WORDS.test(t)&&(d.customer_id||d.newName))return ['conflict'];
+  if(amounts.length&&(p.customer.match||p.customer.isNew)&&!p.customer.previous&&!sameCustomer(p.customer)&&!CORRECTION_WORDS.test(low)&&(d.customer_id||d.newName))return ['conflict'];
   if(!d.customer_id&&d.candidates?.length>1){
-    const said=t.split(/[^\p{L}\p{M}]+/u).filter(Boolean);
+    const said=low.split(/[^\p{L}\p{M}]+/u).filter(Boolean);
     const shared=part=>d.candidates.every(c=>c.name.split(/\s+/).some(x=>KhataParser.sameName(x,part)));
     const hit=d.candidates.filter(c=>c.name.split(/\s+/).some(part=>!shared(part)&&said.some(w=>KhataParser.sameName(part,w))));
     if(hit.length===1){d.customer_id=hit[0].id;d.newName='';d.candidates=[];changes.push('customer');}
@@ -218,8 +229,8 @@ function applyCorrection(text){
     else if(d.paid===''||d.paid==null||d.assumedNoPayment){d.paid=v;d.assumedNoPayment=false;changes.push('paid');}
     else{d.ambiguousCorrection=v;changes.push('ask');}
   }
-  if(d.type==='sale'&&!paidA.length&&/\b(poora|pura|poore|pure|full|sab|saare)\b|पूरा|पूरे/.test(t)&&/(payment|paise|paisa|mil|aa|de|diye|cash|पैसे|मिल|आ)/.test(t)&&d.sale!==''){d.paid=d.sale;d.assumedNoPayment=false;changes.push('paid');}
-  if(d.type==='sale'&&!paidA.length&&/(udhaar|udhar|kuch nahi|koi payment nahi|nothing|उधार|कुछ नहीं)/.test(t)){d.paid=0;d.assumedNoPayment=false;changes.push('paid');}
+  if(d.type==='sale'&&!paidA.length&&/\b(poora|pura|poore|pure|full|sab|saare)\b|पूरा|पूरे|পুরো|પૂરા|પૂરું|முழு/.test(low)&&/(payment|paise|paisa|mil|aa|de|diye|cash|पैसे|मिल|आ|টাকা|পেলাম|પૈસા|આવ્યા|மிஞ்ச|வந்த|பணம்)/.test(low)&&d.sale!==''){d.paid=d.sale;d.assumedNoPayment=false;changes.push('paid');}
+  if(d.type==='sale'&&!paidA.length&&/(udhaar|udhar|kuch nahi|koi payment nahi|nothing|उधार|कुछ नहीं|বাকিতে|ধার|পাইনি|ઉધાર|મળ્યા નથી|கடன்|வரவில்லை)/.test(low)){d.paid=0;d.assumedNoPayment=false;changes.push('paid');}
   if(p.due_date&&d.type==='sale'){d.due=p.due_date;changes.push('due');}
   else if(d.type==='sale'){const q=KhataParser.parse('maal diya '+text,{today:istToday()});if(q.due_date){d.due=q.due_date;changes.push('due');}}
   if(p.occurred_on){d.occurred=p.occurred_on;d.dateUnclear=false;changes.push('date');}
@@ -243,57 +254,57 @@ function mergeModel(d,local){
 }
 
 function explainParse(p){
-  const label={sale:'Sale',payment:'Payment received',balance:'Balance question',today:'Today’s summary',outgoing:'Outgoing money / expense',unknown:'Not understood'}[p.intent];
-  const out=[`Understood as: ${label}`],c=p.customer;
-  out.push('Customer: '+(c.match?`${c.match.name} (${c.how||'matched'})`:c.candidates.length>1?`${c.spoken} — ${c.candidates.map(x=>x.name).join(' / ')}`:c.spoken?`${c.spoken} (new)`:'not mentioned'));
-  const field={sale:'Sale',paid:'Received',balance:'Baaki',due:'Due',occurred:'Date'};
-  for(const e of p.evidence)out.push(`${field[e.field]||e.field} ${e.paise!=null?money(e.paise):dayLabel(e.value)} ← “${e.words}”`);
-  if(p.paid_assumed)out.push('No payment mentioned → ₹0 received');
-  for(const i of p.items)out.push(`Item: ${i.quantity} ${i.unit} ${i.name}${i.stock_id?' → '+(stockName(i.stock_id)||'stock'):' (not in stock)'}`);
-  if(p.issues.length)out.push('Needs a check: '+p.issues.join(', ').replace(/_/g,' '));
+  const label=t('explain.'+(['sale','payment','balance','today','outgoing'].includes(p.intent)?p.intent:'unknown'));
+  const out=[t('explain.as',{label})],c=p.customer;
+  out.push(t('explain.customer',{value:c.match?`${c.match.name} (${c.how||t('explain.matched')})`:c.candidates.length>1?`${c.spoken} — ${c.candidates.map(x=>x.name).join(' / ')}`:c.spoken?t('explain.new',{name:c.spoken}):t('explain.none')}));
+  const field={sale:'explain.fSale',paid:'explain.fPaid',balance:'explain.fBalance',due:'explain.fDue',occurred:'explain.fDate'};
+  for(const ev of p.evidence)out.push(`${field[ev.field]?t(field[ev.field]):ev.field} ${ev.paise!=null?money(ev.paise):dayLabel(ev.value)} ← “${ev.words}”`);
+  if(p.paid_assumed)out.push(t('explain.assumed'));
+  for(const i of p.items)out.push(t('explain.item',{item:`${i.quantity} ${i.unit} ${i.name}`})+(i.stock_id?' → '+(stockName(i.stock_id)||''):t('explain.notInStock')));
+  if(p.issues.length)out.push(t('explain.check',{issues:p.issues.join(', ').replace(/_/g,' ')}));
   return out.join(' · ');
 }
 
 function respondTo(p,source){
-  if(p.issues.includes('invalid_amount')){message('Yeh amount use nahi ho sakta — positive amount, zyada se zyada do decimal. Dobara boliye.','assistant',true);return;}
-  if(p.issues.includes('conflicting_amounts')){message(`Do amounts sune — ${p.amounts.map(x=>money(x.paise)).join(' ya ')}. Sahi amount kaunsa hai?`,'assistant',true);return;}
+  if(p.issues.includes('invalid_amount')){message(t('reply.invalid'),'assistant',true);return;}
+  if(p.issues.includes('conflicting_amounts')){message(t('reply.conflict',{amounts:p.amounts.map(x=>money(x.paise)).join(t('ask.or'))}),'assistant',true);return;}
   const today=istToday();
   if(p.intent==='today'){
-    const todays=state.transactions.filter(t=>(t.occurred_on||(t.created_at||'').slice(0,10))===today);
-    const sales=todays.filter(t=>t.type==='sale'),total=sales.reduce((s,t)=>s+t.sale_paise,0);
-    message(`Aaj ${sales.length} sale${sales.length===1?'':'s'}, ${money(total)} ki bikri. ${money(state.today_collections_paise)} aaye. Total baaki ${money(state.total_outstanding_paise)}.`,'assistant',true);return;
+    const todays=state.transactions.filter(x=>(x.occurred_on||(x.created_at||'').slice(0,10))===today);
+    const sales=todays.filter(x=>x.type==='sale'),total=sales.reduce((s,x)=>s+x.sale_paise,0);
+    message(t('reply.today',{n:sales.length,total:money(total),collected:money(state.today_collections_paise),due:money(state.total_outstanding_paise)}),'assistant',true);return;
   }
   if(p.intent==='balance'){
     const c=p.customer.match;
-    if(!c){message(p.customer.candidates.length>1?`Kaun se ${p.customer.spoken}: ${p.customer.candidates.map(x=>x.name).join(' ya ')}?`:p.customer.spoken?`${p.customer.spoken} aapke khate mein nahi hain.`:'Kis customer ka hisaab? Naam boliye.','assistant',true);return;}
-    const cust=state.customers.find(x=>x.id===c.id);if(!cust){message('Yeh customer abhi load nahi hua. Page refresh kijiye.');return;}
+    if(!c){message(p.customer.candidates.length>1?t('ask.which',{name:p.customer.spoken,options:p.customer.candidates.map(x=>x.name).join(t('ask.or'))}):p.customer.spoken?t('reply.notInKhata',{name:p.customer.spoken}):t('reply.whichCustomer'),'assistant',true);return;}
+    const cust=state.customers.find(x=>x.id===c.id);if(!cust){message(t('reply.notLoaded'));return;}
     lastConfirmedCustomerId=cust.id;
-    const due=state.transactions.filter(t=>t.customer_id===cust.id&&t.due_date).sort((a,b)=>b.id-a.id)[0];
-    const extra=due&&cust.outstanding_paise>0?(due.due_date<today?` Payment ${dayLabel(due.due_date)} ko due thi — overdue hai.`:` Agli due date: ${dayLabel(due.due_date)}.`):'';
-    message(cust.outstanding_paise>0?`${cust.name} ka total baaki ${money(cust.outstanding_paise)} hai.${extra}`:`${cust.name} ka koi baaki nahi — hisaab saaf hai.`,'assistant',true);return;
+    const due=state.transactions.filter(x=>x.customer_id===cust.id&&x.due_date).sort((a,b)=>b.id-a.id)[0];
+    const extra=due&&cust.outstanding_paise>0?(due.due_date<today?t('reply.overdue',{date:dayLabel(due.due_date)}):t('reply.nextDue',{date:dayLabel(due.due_date)})):'';
+    message(cust.outstanding_paise>0?t('reply.balance',{name:cust.name,amount:money(cust.outstanding_paise),extra}):t('reply.clear',{name:cust.name}),'assistant',true);return;
   }
-  if(p.intent==='outgoing'){message('Yeh aapki taraf se gaya paisa ya kharcha lagta hai. KhataFlow abhi customers ki sale aur unse aaye paise record karta hai. Agar customer ne paise diye the, boliye “Ramesh ne 5000 diye”.','assistant',true);return;}
+  if(p.intent==='outgoing'){message(t('reply.outgoing'),'assistant',true);return;}
   if(p.intent==='sale'||p.intent==='payment'){
     pending=draftFromParse(p,source);showReview();
     message(describeDraft(pending),'assistant',true);return;
   }
-  message('Samajh nahi aaya. Aise boliye: “Ramesh ko 12,500 ka maal diya, 5,000 aa gaye”, “Meena ne 2,000 bheje” ya “Ramesh ka kya scene hai?”','assistant',true);
+  message(t('reply.unknown'),'assistant',true);
 }
 
 async function processCommand(raw){
   const text=String(raw||'').trim();if(!text)return;
-  if(assistantBusy||savingReview){message('Ek second — pichla kaam chal raha hai.');return;}
+  if(assistantBusy||savingReview){message(t('reply.busy'));return;}
   message(text,'user');$('utterance').value='';
-  const t=normalise(text);
-  if(/(reorder|restock|supplier|order stock|stock order|सप्लायर|माल मंगवाओ|स्टॉक मंगवाओ)/.test(t)){const ready=prepareOrder();message(ready===null?'Stock abhi load nahi hua. Stock page refresh kijiye.':ready?'Kam stock wale items ki supplier list taiyaar hai. Number check karke WhatsApp kholiye.':'Abhi kisi item ko reorder karne ki zaroorat nahi.','assistant',true);return;}
+  const low=normalise(text);
+  if(/(reorder|restock|supplier|order stock|stock order|सप्लायर|माल मंगवाओ|स्टॉक मंगवाओ)/.test(low)){const ready=prepareOrder();message(ready===null?t('reply.stockNotLoaded'):ready?t('reply.orderReady'):t('reply.noReorder'),'assistant',true);return;}
   if(pending){
     if(isAffirmative(text)){saveReview();return;}
-    if(isCancel(text)){pending=null;showReview();message('Theek hai, draft hata diya. Kuch save nahi hua.','assistant',true);return;}
+    if(isCancel(text)){pending=null;showReview();message(t('reply.discarded'),'assistant',true);return;}
     const changes=applyCorrection(text);
-    if(changes.includes('conflict')){message('Pehle khula draft “haan” se save kijiye ya “cancel” kijiye, phir nayi entry boliye.','assistant',true);return;}
-    if(changes.includes('ask')){const v=pending.ambiguousCorrection;delete pending.ambiguousCorrection;showReview();message(`${money(Math.round(v*100))} — yeh sale amount hai ya payment? Boliye “sale ${v}” ya “${v} aaye”.`,'assistant',true);return;}
-    if(changes.length){showReview();message('Badal diya. '+describeDraft(pending),'assistant',true);return;}
-    message('Ek draft khula hai — “haan” boliye save karne ke liye, “cancel” hatane ke liye, ya koi detail badliye.','assistant',true);return;
+    if(changes.includes('conflict')){message(t('reply.finishDraft'),'assistant',true);return;}
+    if(changes.includes('ask')){const v=pending.ambiguousCorrection;delete pending.ambiguousCorrection;showReview();message(t('reply.saleOrPay',{amount:money(Math.round(v*100)),v}),'assistant',true);return;}
+    if(changes.length){showReview();message(t('reply.changed')+' '+describeDraft(pending),'assistant',true);return;}
+    message(t('reply.draftOpen'),'assistant',true);return;
   }
   let p=parseLocal(text),source='offline';
   if(capabilities.mercury){
@@ -318,8 +329,9 @@ const FLOW_DELAY=1100;
 const flow={timer:null,last:'',stamps:[]};
 let autoSend=true;try{autoSend=localStorage.getItem('kf-autosend')!=='0';}catch(e){}
 const utterance=$('utterance');
-const flowHint=(()=>{const ua=navigator.userAgent;if(/iPhone|iPad|iPod/i.test(ua))return 'Switch to the Wispr Flow keyboard and tap its mic';if(/Android/i.test(ua))return 'Tap the Wispr Flow bubble and speak';if(/Mac/i.test(ua))return 'Hold Fn and speak';if(/Windows/i.test(ua))return 'Hold Ctrl + Win and speak';return 'Use your Wispr Flow shortcut and speak';})();
-function flowHelp(note){$('wispr-help').textContent=note||(autoSend?`${flowHint} — KhataFlow sends it for you.`:`${flowHint}, then press Enter.`);}
+const flowHintKey=(()=>{const ua=navigator.userAgent;if(/iPhone|iPad|iPod/i.test(ua))return 'flow.ios';if(/Android/i.test(ua))return 'flow.android';if(/Mac/i.test(ua))return 'flow.mac';if(/Windows/i.test(ua))return 'flow.win';return 'flow.other';})();
+const flowHint=()=>t(flowHintKey);
+function flowHelp(note){$('wispr-help').textContent=note||(autoSend?t('flow.auto',{hint:flowHint()}):t('flow.manual',{hint:flowHint()}));}
 function insertedText(before,now){let a=0;while(a<before.length&&a<now.length&&before[a]===now[a])a++;let b=0;while(b<before.length-a&&b<now.length-a&&before[before.length-1-b]===now[now.length-1-b])b++;return now.slice(a,now.length-b);}
 function armFlow(){
   clearTimeout(flow.timer);flow.timer=setTimeout(fireFlow,FLOW_DELAY);
@@ -328,7 +340,7 @@ function armFlow(){
 }
 function cancelFlow(reason){
   const wasArmed=Boolean(flow.timer);clearTimeout(flow.timer);flow.timer=null;$('flow-pill').hidden=true;
-  if(wasArmed&&reason==='edit')flowHelp('Auto-send paused while you edit — press Enter when ready.');
+  if(wasArmed&&reason==='edit')flowHelp(t('flow.paused'));
 }
 function fireFlow(){
   flow.timer=null;
@@ -349,7 +361,7 @@ utterance.addEventListener('input',e=>{
   // With a draft open, a bare "haan" / "cancel" from Flow's mobile keyboard is a complete command.
   const command=Boolean(pending)&&!before.trim()&&(isAffirmative(chunk)||isCancel(chunk));
   const dictated=Boolean(chunk)&&((pasted&&chunk.length>=2)||(bulk&&(!e.inputType||e.inputType==='insertText'||e.inputType==='insertReplacementText'))||machineTyping||command);
-  if(dictated&&now.trim()){if(autoSend)armFlow();else flowHelp('Got it — press Enter to send.');}
+  if(dictated&&now.trim()){if(autoSend)armFlow();else flowHelp(t('flow.got'));}
   else cancelFlow('edit');
 });
 utterance.addEventListener('keydown',e=>{if(e.key==='Escape'&&flow.timer){e.preventDefault();cancelFlow('edit');}});
@@ -359,7 +371,7 @@ utterance.addEventListener('blur',()=>document.body.classList.remove('flow-ready
 $('flow-cancel').addEventListener('click',()=>{cancelFlow('edit');utterance.focus();});
 $('flow-autosend').checked=autoSend;
 $('flow-autosend').addEventListener('change',e=>{autoSend=e.target.checked;try{localStorage.setItem('kf-autosend',autoSend?'1':'0');}catch(err){}if(!autoSend)cancelFlow();flowHelp();});
-$('wispr-focus').addEventListener('click',()=>{utterance.focus();flowHelp(`Flow ready. ${flowHint} — ${autoSend?'it sends automatically':'then press Enter'}.`);});
+$('wispr-focus').addEventListener('click',()=>{utterance.focus();flowHelp(autoSend?t('flow.ready',{hint:flowHint()}):t('flow.readyManual',{hint:flowHint()}));});
 // If Flow fires while nothing is focused, catch its text instead of losing it.
 const isEditable=el=>el&&(el.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 document.addEventListener('keydown',e=>{
@@ -372,35 +384,44 @@ document.addEventListener('paste',e=>{
   const text=e.clipboardData?.getData('text');if(!text||!text.trim())return;
   e.preventDefault();utterance.focus({preventScroll:true});
   utterance.value=(utterance.value.trim()?utterance.value.trim()+' ':'')+text.trim();flow.last=utterance.value;
-  if(autoSend)armFlow();else flowHelp('Got it — press Enter to send.');
+  if(autoSend)armFlow();else flowHelp(t('flow.got'));
 });
 flowHelp();
-for(const [id,type] of [['manual-sale','sale'],['manual-payment','payment']]) $(id).addEventListener('click',()=>{if(pending || assistantBusy || savingReview){message('Please wait for the current request or finish the open draft first.');return;}pending={key:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),type,customer_id:null,sale:'',paid:'',due:''};showReview();$('review').scrollIntoView({behavior:'smooth',block:'nearest'});message('Enter the details, then confirm to save.');});
+for(const [id,type] of [['manual-sale','sale'],['manual-payment','payment']]) $(id).addEventListener('click',()=>{if(pending || assistantBusy || savingReview){message(t('manual.wait'));return;}pending={key:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),type,customer_id:null,sale:'',paid:'',due:''};showReview();$('review').scrollIntoView({behavior:'smooth',block:'nearest'});message(t('manual.enter'));});
 document.querySelectorAll('.example').forEach(b=>b.addEventListener('click',()=>{processCommand(b.dataset.value);if(window.matchMedia&&matchMedia('(pointer:fine)').matches)$('utterance').focus({preventScroll:true});}));
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+function renderMic(){
+  if(!Speech){$('mic-title').textContent=t('mic.unavailable');$('mic-status').textContent=t('mic.useSupported');return;}
+  if(listening){$('mic-title').textContent=t('mic.listening');$('mic-status').textContent=t('mic.speak');}
+  else{$('mic-title').textContent=t('mic.title');$('mic-status').textContent=t('mic.status');}
+}
 if(Speech){
-  recognition=new Speech();recognition.lang='hi-IN';recognition.interimResults=false;recognition.maxAlternatives=1;
-  recognition.onstart=()=>{listening=true;$('mic').classList.add('listening');$('mic-title').textContent='Listening…';$('mic-status').textContent='Speak clearly, then pause.';};
-  recognition.onend=()=>{listening=false;$('mic').classList.remove('listening');$('mic-title').textContent='Browser microphone';$('mic-status').textContent='Alternative input · browser support required';};
+  recognition=new Speech();recognition.lang=I18N.info().speech;recognition.interimResults=false;recognition.maxAlternatives=1;
+  recognition.onstart=()=>{listening=true;$('mic').classList.add('listening');renderMic();};
+  recognition.onend=()=>{listening=false;$('mic').classList.remove('listening');renderMic();};
   recognition.onresult=e=>processCommand(e.results[0][0].transcript);
-  recognition.onerror=e=>{message('Voice input could not be completed ('+e.error+'). Please retry or use the text box.');};
-  $('mic').addEventListener('click',()=>{try{if(listening)recognition.stop();else recognition.start();}catch(e){message('Microphone is busy. Please retry or type below.');}});
-}else{$('mic-title').textContent='Voice unavailable in this browser';$('mic-status').textContent='Use a supported browser or type below.';$('mic').addEventListener('click',()=>message('This browser does not support speech recognition. Please use the text box or try a supported browser.'));}
-refresh().catch(e=>{message(e.message+' Please reload the page.');$('customers').innerHTML='<p class="muted">Unable to load the ledger.</p>';});
+  recognition.onerror=e=>{message(t('mic.error',{err:e.error}));};
+  $('mic').addEventListener('click',()=>{try{if(listening)recognition.stop();else recognition.start();}catch(e){message(t('mic.busy'));}});
+}else{$('mic').addEventListener('click',()=>message(t('mic.noSupport')));}
+renderMic();
+refresh().catch(e=>{message(t('err.reload',{msg:e.message}));$('customers').innerHTML=`<p class="muted">${escapeHTML(t('err.unableLedger'))}</p>`;});
 
 // Transparent, locally computed feature labs. They never change the ledger.
 function renderLabs() {
   const cash = $('cashflow-panel')?.querySelector('.lab-placeholder');
   if (cash && window.KhataScenarios) {
-    cash.innerHTML = `<label for="scenario-customer">What if a customer pays later?</label><select id="scenario-customer"><option value="">No customer excluded</option>${state.customers.map(c=>`<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('')}</select><div id="scenario-results" aria-live="polite"></div>`;
-    const render = () => { const result=KhataScenarios.cashScenario(state,{days:14,excludedCustomerId:$('scenario-customer').value || null}); $('scenario-results').innerHTML=`<div class="cash-metrics"><div><span>PAST DUE</span><strong>${money(result.overdue_paise)}</strong><small>Recorded balance with an earlier due date</small></div><div><span>DUE IN NEXT 14 DAYS</span><strong>${money(result.due_in_window_paise)}</strong><small>Based on recorded due dates</small></div><div><span>DATE UNCLEAR</span><strong>${money(result.unallocated_paise)}</strong><small>Balance that can’t be matched to one due date</small></div></div><p class="cash-excluded">${result.excluded_paise?'Excluded from this scenario: '+money(result.excluded_paise):'No customer excluded from this scenario.'}</p><p class="cash-explain">This is a what-if view, not a prediction. Dates are used only when a balance matches one unambiguous sale. Up to 100 recent ledger entries are considered.</p>`; };
+    const chosen=$('scenario-customer')?.value||'';
+    cash.innerHTML = `<label for="scenario-customer">${escapeHTML(t('cash.whatIf'))}</label><select id="scenario-customer"><option value="">${escapeHTML(t('cash.noExclude'))}</option>${state.customers.map(c=>`<option value="${c.id}" ${String(c.id)===chosen?'selected':''}>${escapeHTML(c.name)}</option>`).join('')}</select><div id="scenario-results" aria-live="polite"></div>`;
+    const render = () => { const result=KhataScenarios.cashScenario(state,{days:14,excludedCustomerId:$('scenario-customer').value || null}); $('scenario-results').innerHTML=`<div class="cash-metrics"><div><span>${escapeHTML(t('cash.pastDue'))}</span><strong>${money(result.overdue_paise)}</strong><small>${escapeHTML(t('cash.pastDueSub'))}</small></div><div><span>${escapeHTML(t('cash.due14'))}</span><strong>${money(result.due_in_window_paise)}</strong><small>${escapeHTML(t('cash.due14Sub'))}</small></div><div><span>${escapeHTML(t('cash.unclear'))}</span><strong>${money(result.unallocated_paise)}</strong><small>${escapeHTML(t('cash.unclearSub'))}</small></div></div><p class="cash-excluded">${escapeHTML(result.excluded_paise?t('cash.excluded',{amount:money(result.excluded_paise)}):t('cash.noneExcluded'))}</p><p class="cash-explain">${escapeHTML(t('cash.explain'))}</p>`; };
     $('scenario-customer').addEventListener('change',render); render();
   }
   const lab=$('speech-lab')?.querySelector('.lab-placeholder');
   if (lab) {
-    lab.innerHTML='<label for="lab-transcript">Transcript to inspect</label><textarea id="lab-transcript" rows="3">Ramesh bhai ko sadhe barah hazaar ka maal diya, 5000 advance aa gaya, baaki Tuesday tak</textarea><button id="lab-check" type="button">Inspect this text ↗</button><button id="lab-match" type="button">Find customer candidates</button><div id="lab-result" aria-live="polite"></div><small>Runs KhataFlow’s offline engine in your browser: no API key, no network. Shows every value with the words it came from.</small>';
+    const draft=$('lab-transcript')?.dataset.edited?$('lab-transcript').value:I18N.example(0);
+    lab.innerHTML=`<label for="lab-transcript">${escapeHTML(t('sp.transcript'))}</label><textarea id="lab-transcript" rows="3"></textarea><button id="lab-check" type="button">${escapeHTML(t('sp.inspect'))}</button><button id="lab-match" type="button">${escapeHTML(t('sp.match'))}</button><div id="lab-result" aria-live="polite"></div><small>${escapeHTML(t('sp.note'))}</small>`;
+    $('lab-transcript').value=draft;$('lab-transcript').addEventListener('input',e=>{e.target.dataset.edited='1';});
     $('lab-check').addEventListener('click',()=>{$('lab-result').textContent=explainParse(parseLocal($('lab-transcript').value));});
-    $('lab-match').addEventListener('click',async()=>{try{const r=await reviewAPI('/api/resolve',$('lab-transcript').value);$('lab-result').textContent=r.candidates.length?'Candidates: '+r.candidates.map(c=>c.name+' ('+c.reasons.join(', ')+')').join(' · ')+'. Confirm identity before saving.':'No matching customer found; select or add one in the review.';}catch(e){$('lab-result').textContent=e.message;}});
+    $('lab-match').addEventListener('click',async()=>{try{const r=await reviewAPI('/api/resolve',$('lab-transcript').value);$('lab-result').textContent=r.candidates.length?t('sp.candidates',{list:r.candidates.map(c=>c.name+' ('+c.reasons.join(', ')+')').join(' · ')}):t('sp.noMatch');}catch(e){$('lab-result').textContent=e.message;}});
   }
 }
 const originalRenderState = renderState;
@@ -408,44 +429,68 @@ renderState = function(){ originalRenderState(); renderLabs(); };
 // refresh() is asynchronous; also initialise after the initial request if it already completed.
 if (state.customers.length) renderLabs();
 
-async function reviewAPI(path,text){const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});const body=await res.json();if(!res.ok)throw Error(body.error||'Could not complete review');return body;}
+async function reviewAPI(path,text){const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});const body=await res.json();if(!res.ok)throw Error(body.error||t('err.review'));return body;}
 function mountEvidence(){
  const panel=$('reconcile-panel')?.querySelector('.lab-placeholder'); if(!panel)return;
- panel.innerHTML='<label for="evidence-text">Paste receipt text for comparison</label><textarea id="evidence-text" rows="3">Meena Gupta payment ₹2000</textarea><button id="evidence-check" type="button">Compare with ledger ↗</button><div id="evidence-result" aria-live="polite"></div><small>Text matching only. Not OCR, bank access or proof of payment. No records are changed.</small>';
- $('evidence-check').addEventListener('click',async()=>{const out=$('evidence-result');out.textContent='Checking recorded payments…';try{const r=await reviewAPI('/api/reconcile',$('evidence-text').value);out.textContent=(r.message||'Review candidates')+' '+(r.candidates||[]).map(c=>`${c.customer_name}: ${money(c.paid_paise)} (${c.reasons.join(', ')})`).join(' · ');}catch(e){out.textContent=e.message;}});
+ const draft=$('evidence-text')?.value||'Meena Gupta payment ₹2000';
+ panel.innerHTML=`<label for="evidence-text">${escapeHTML(t('ev.paste'))}</label><textarea id="evidence-text" rows="3"></textarea><button id="evidence-check" type="button">${escapeHTML(t('ev.compare'))}</button><div id="evidence-result" aria-live="polite"></div><small>${escapeHTML(t('ev.note'))}</small>`;
+ $('evidence-text').value=draft;
+ $('evidence-check').addEventListener('click',async()=>{const out=$('evidence-result');out.textContent=t('ev.checking');try{const r=await reviewAPI('/api/reconcile',$('evidence-text').value);out.textContent=(r.message||t('ev.review'))+' '+(r.candidates||[]).map(c=>`${c.customer_name}: ${money(c.paid_paise)} (${c.reasons.join(', ')})`).join(' · ');}catch(e){out.textContent=e.message;}});
 }
 mountEvidence();
 // Mercury 2 is used when a key is configured; the offline engine always runs and is the fallback.
-fetch('/api/capabilities').then(r=>r.json()).then(c=>{
-  capabilities=c;
-  const el=document.createElement('p');el.className='microcopy';el.id='engine-note';
-  el.textContent=c.mercury?'Understanding: Mercury 2 (Inception), with the offline engine as backup.':'Understanding: built-in offline engine · Hindi, Hinglish & English · no API key needed.';
-  $('command-form').parentElement.append(el);
-}).catch(()=>{});
+function renderEngineNote(){
+  let el=$('engine-note');
+  if(!el){el=document.createElement('p');el.className='microcopy';el.id='engine-note';$('command-form').parentElement.append(el);}
+  el.textContent=capabilities.mercury?t('engine.mercury'):t('engine.offline');
+}
+fetch('/api/capabilities').then(r=>r.json()).then(c=>{capabilities=c;renderEngineNote();}).catch(()=>{});
 
 // Metrics cover only explicitly recorded ledger entries, never estimated business activity.
-function comparisonText(c,priorPeriod,currentPeriod){if(currentPeriod && !currentPeriod.entry_count)return 'No entries in this period; business activity is unknown';if(!priorPeriod.history_reaches_start || !priorPeriod.entry_count)return 'No recorded baseline to compare';if(c.percent_change===null)return c.baseline==='both_zero'?'Both recorded totals are zero':'Previous recorded total is zero';return `${c.percent_change>0?'+':''}${c.percent_change}% vs previous period`;}
-function analyticsCard(title,period,compare,previous,detail){return `<article class="lab-card"><p class="eyebrow">${escapeHTML(title)}</p><h3>${money(period.sales_paise)}</h3><p>Recorded sales · ${period.sale_count} sale entries</p><p>${money(period.collections_paise)} collected</p><small>${escapeHTML(comparisonText(compare.sales_paise,previous,period))}. ${escapeHTML(detail)}</small></article>`;}
-async function loadAnalytics(query=''){
+function comparisonText(c,priorPeriod,currentPeriod){if(currentPeriod && !currentPeriod.entry_count)return t('cmp.noEntries');if(!priorPeriod.history_reaches_start || !priorPeriod.entry_count)return t('cmp.noBaseline');if(c.percent_change===null)return c.baseline==='both_zero'?t('cmp.bothZero'):t('cmp.prevZero');return t('cmp.pct',{pct:`${c.percent_change>0?'+':''}${c.percent_change}`});}
+function analyticsCard(title,period,compare,previous,detail){return `<article class="lab-card"><p class="eyebrow">${escapeHTML(title)}</p><h3>${money(period.sales_paise)}</h3><p>${escapeHTML(t('an.recorded',{n:period.sale_count}))}</p><p>${escapeHTML(t('an.collected',{amount:money(period.collections_paise)}))}</p><small>${escapeHTML(comparisonText(compare.sales_paise,previous,period))}. ${escapeHTML(detail)}</small></article>`;}
+let lastAnalyticsQuery='';
+async function loadAnalytics(query=lastAnalyticsQuery){
+ lastAnalyticsQuery=query;
  const res=await fetch('/api/analytics'+query);const a=await res.json();if(!res.ok)throw Error(a.error||'Analytics unavailable');
- $('analytics-summary').innerHTML=analyticsCard('TODAY · PARTIAL',a.today_period,a.day_comparison,a.yesterday_period,'Compared with the whole of yesterday.')+analyticsCard('LAST 7 COMPLETE DAYS',a.last_complete_7_days,a.week_comparison,a.previous_7_days,`${a.last_complete_7_days.start} to ${a.last_complete_7_days.end}.`);
- const rows=a.daily.map(d=>`<tr><td>${escapeHTML(d.date)}</td><td>${escapeHTML(d.weekday)}</td><td>${d.has_entries?money(d.sales_paise):'No entries'}</td><td>${d.has_entries?money(d.collections_paise):'No entries'}</td><td>${d.sale_count}</td></tr>`).join('');
- const days=a.weekday_recorded_averages.filter(d=>d.recorded_days).map(d=>`${escapeHTML(d.weekday)}: ${money(d.average_sales_paise)} across ${d.recorded_days} recorded day(s)`).join(' · ');
- $('analytics-history').innerHTML=`<p class="eyebrow">LAST 14 DAYS / INDIA TIME</p><h3>Your recorded activity.</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Day</th><th>Sales</th><th>Collected</th><th>Sale entries</th></tr></thead><tbody>${rows}</tbody></table></div><p>Weekday averages on days with entries: ${days||'Not enough recorded days yet.'}</p><small>First entry: ${escapeHTML(a.first_recorded_date||'none yet')}. A day without an entry is not proof of no sales. Averages are descriptive, not a prediction.</small>`;
- if(a.festival){const f=a.festival;$('festival-result').textContent=`${f.label}: ${money(f.current.sales_paise)} recorded sales and ${f.current.sale_count} sale entries; preceding ${f.previous.start} to ${f.previous.end}: ${money(f.previous.sales_paise)}. ${comparisonText(f.comparison.sales_paise,f.previous,f.current)}. ${f.notice}`;}
+ $('analytics-summary').innerHTML=analyticsCard(t('an.today'),a.today_period,a.day_comparison,a.yesterday_period,t('an.todayDetail'))+analyticsCard(t('an.week'),a.last_complete_7_days,a.week_comparison,a.previous_7_days,t('an.weekDetail',{start:a.last_complete_7_days.start,end:a.last_complete_7_days.end}));
+ const rows=a.daily.map(d=>`<tr><td>${escapeHTML(d.date)}</td><td>${escapeHTML(weekdayName(d.date)||d.weekday)}</td><td>${d.has_entries?money(d.sales_paise):escapeHTML(t('an.noEntries'))}</td><td>${d.has_entries?money(d.collections_paise):escapeHTML(t('an.noEntries'))}</td><td>${d.sale_count}</td></tr>`).join('');
+ const sample=a.daily.reduce((m,d)=>(m[d.weekday]=d.date,m),{});
+ const days=a.weekday_recorded_averages.filter(d=>d.recorded_days).map(d=>t('an.weekdayAvg',{day:sample[d.weekday]?weekdayName(sample[d.weekday]):d.weekday,amount:money(d.average_sales_paise),n:d.recorded_days})).join(' · ');
+ $('analytics-history').innerHTML=`<p class="eyebrow">${escapeHTML(t('an.histEyebrow'))}</p><h3>${escapeHTML(t('an.histTitle'))}</h3><div class="table-wrap"><table><thead><tr><th>${escapeHTML(t('an.thDate'))}</th><th>${escapeHTML(t('an.thDay'))}</th><th>${escapeHTML(t('an.thSales'))}</th><th>${escapeHTML(t('an.thCollected'))}</th><th>${escapeHTML(t('an.thEntries'))}</th></tr></thead><tbody>${rows}</tbody></table></div><p>${escapeHTML(t('an.weekdayLine',{list:days||t('an.notEnough')}))}</p><small>${escapeHTML(t('an.first',{date:a.first_recorded_date||t('an.noneYet')}))}</small>`;
+ if(a.festival){const f=a.festival;$('festival-result').textContent=t('an.festival',{label:f.label,amount:money(f.current.sales_paise),n:f.current.sale_count,start:f.previous.start,end:f.previous.end,prev:money(f.previous.sales_paise),cmp:comparisonText(f.comparison.sales_paise,f.previous,f.current)})+' '+f.notice;}
 }
 $('festival-form').addEventListener('submit',e=>{e.preventDefault();const q=new URLSearchParams({label:$('festival-label').value,start:$('festival-start').value,end:$('festival-end').value});loadAnalytics('?'+q.toString()).catch(err=>$('festival-result').textContent=err.message);});
-const renderWithLabs=renderState;renderState=function(){renderWithLabs();loadAnalytics().catch(err=>{$('analytics-summary').textContent='Could not load analytics: '+err.message;});};
-loadAnalytics().catch(err=>{$('analytics-summary').textContent='Could not load analytics: '+err.message;});
+const renderWithLabs=renderState;renderState=function(){renderWithLabs();loadAnalytics().catch(err=>{$('analytics-summary').textContent=t('an.error',{msg:err.message});});};
+loadAnalytics().catch(err=>{$('analytics-summary').textContent=t('an.error',{msg:err.message});});
 
 // Inventory quantities are explicitly maintained by the merchant; no sales inference.
 let lastGeneratedOrder='';
 let stockItems=[];
 let stockLoaded=false;
-async function loadStock(){stockLoaded=false;const res=await fetch('/api/stock');if(!res.ok)throw Error('Could not load stock');stockItems=(await res.json()).items;stockLoaded=true;renderStock();}
-function renderStock(){const el=$('stock-list');el.innerHTML=stockItems.length?`<div class="table-wrap"><table><thead><tr><th>Item</th><th>On hand</th><th>Low at</th><th>Target</th><th>Status</th></tr></thead><tbody>${stockItems.map(i=>`<tr><td>${escapeHTML(i.name)}</td><td>${i.quantity} ${escapeHTML(i.unit)}</td><td>${i.threshold}</td><td>${i.target}</td><td>${i.quantity<=i.threshold?'Low stock':'In stock'}</td></tr>`).join('')}</tbody></table></div>`:'<p>No items yet. Add stock above to see low-stock items.</p>';}
-$('stock-form').addEventListener('submit',async e=>{e.preventDefault();const out=$('stock-status');const data={name:$('stock-name').value,unit:$('stock-unit').value,quantity:Number($('stock-quantity').value),threshold:Number($('stock-threshold').value),target:Number($('stock-target').value)};try{const res=await fetch('/api/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await res.json();if(!res.ok)throw Error(v.error);out.textContent='Stock saved.';await loadStock();}catch(err){out.textContent='Could not save: '+err.message;}});
-function prepareOrder(navigate=true){if(!stockLoaded){$('order-draft').value='';$('order-status').textContent='Stock is unavailable. Please reload stock before preparing an order.';return null;}const low=stockItems.filter(i=>i.quantity<=i.threshold&&i.target>i.quantity);if(!low.length){$('order-draft').value='';$('order-status').textContent='No items currently need reordering based on the levels you entered.';return false;}const lines=low.map(i=>`• ${i.name}: ${i.target-i.quantity} ${i.unit}`);$('order-draft').value=['Namaste, please share availability and price for these items:',...lines,'Thank you.'].join('\n');lastGeneratedOrder=$('order-draft').value;$('order-status').textContent='Draft prepared. Review the items and supplier number before opening WhatsApp.';if(navigate && document.body.dataset.page!=='stock')location.hash='#/stock'; return true;}
+async function loadStock(){stockLoaded=false;const res=await fetch('/api/stock');if(!res.ok)throw Error(t('st.loadErr'));stockItems=(await res.json()).items;stockLoaded=true;renderStock();}
+function renderStock(){const el=$('stock-list');const e=k=>escapeHTML(t(k));el.innerHTML=stockItems.length?`<div class="table-wrap"><table><thead><tr><th>${e('stock.item')}</th><th>${e('stock.onhand')}</th><th>${e('stock.low')}</th><th>${e('stock.target')}</th><th>${e('st.status')}</th></tr></thead><tbody>${stockItems.map(i=>`<tr><td>${escapeHTML(i.name)}</td><td>${i.quantity} ${escapeHTML(i.unit)}</td><td>${i.threshold}</td><td>${i.target}</td><td>${i.quantity<=i.threshold?e('st.lowStock'):e('st.inStock')}</td></tr>`).join('')}</tbody></table></div>`:`<p>${e('st.empty')}</p>`;}
+$('stock-form').addEventListener('submit',async e=>{e.preventDefault();const out=$('stock-status');const data={name:$('stock-name').value,unit:$('stock-unit').value,quantity:Number($('stock-quantity').value),threshold:Number($('stock-threshold').value),target:Number($('stock-target').value)};try{const res=await fetch('/api/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await res.json();if(!res.ok)throw Error(v.error);out.textContent=t('st.saved');await loadStock();}catch(err){out.textContent=t('save.failed',{msg:err.message});}});
+// The supplier message is written in the merchant's interface language.
+function prepareOrder(navigate=true){if(!stockLoaded){$('order-draft').value='';$('order-status').textContent=t('st.unavailable');return null;}const low=stockItems.filter(i=>i.quantity<=i.threshold&&i.target>i.quantity);if(!low.length){$('order-draft').value='';$('order-status').textContent=t('st.noReorder');return false;}const lines=low.map(i=>`• ${i.name}: ${i.target-i.quantity} ${i.unit}`);$('order-draft').value=[t('order.greeting'),...lines,t('order.thanks')].join('\n');lastGeneratedOrder=$('order-draft').value;$('order-status').textContent=t('order.prepared');if(navigate && document.body.dataset.page!=='stock')location.hash='#/stock'; return true;}
 $('prepare-order').addEventListener('click',()=>prepareOrder());
-$('open-whatsapp').addEventListener('click',()=>{const phone=$('supplier-phone').value.replace(/[\s()+-]/g,'');const text=$('order-draft').value.trim();if(!/^[1-9]\d{7,14}$/.test(phone)){ $('order-status').textContent='Enter a valid supplier number with country code, for example 91 followed by the Indian mobile number.';return;}if(!text){$('order-status').textContent='Prepare or write a message before opening WhatsApp.';return;}const opened=window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');$('order-status').textContent='WhatsApp was requested with your draft. Review and send it there; delivery is not confirmed.';});
+$('open-whatsapp').addEventListener('click',()=>{const phone=$('supplier-phone').value.replace(/[\s()+-]/g,'');const text=$('order-draft').value.trim();if(!/^[1-9]\d{7,14}$/.test(phone)){ $('order-status').textContent=t('order.badPhone');return;}if(!text){$('order-status').textContent=t('order.empty');return;}window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');$('order-status').textContent=t('order.requested');});
 loadStock().catch(err=>{$('stock-list').textContent=err.message;});
+
+// ---------------------------------------------------------------- language ---
+// One switch changes the interface, the assistant's replies and voice, the browser
+// microphone's language, dates and the supplier message. Open drafts are kept.
+const langSelect=$('lang-select');
+for(const l of I18N.LANGS)langSelect.add(new Option(l.label,l.code));
+langSelect.value=I18N.lang;
+langSelect.addEventListener('change',()=>I18N.setLang(langSelect.value));
+document.addEventListener('kf:lang',()=>{
+  langSelect.value=I18N.lang;
+  if(recognition){if(listening)recognition.stop();recognition.lang=I18N.info().speech;}
+  userPickedVoice=false;updateVoices();renderToday();renderSound();renderMic();flowHelp();renderEngineNote();
+  renderState();renderStock();mountEvidence();
+  if(pending){syncPendingFromForm();showReview();}
+  if(stockLoaded&&$('order-draft').value&&$('order-draft').value===lastGeneratedOrder)prepareOrder(false);
+  message(t('lang.changed'),'assistant',true);
+});
+I18N.apply();

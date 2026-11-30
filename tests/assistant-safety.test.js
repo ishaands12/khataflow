@@ -22,8 +22,8 @@ assert.ok(/KhataParser\.matchCustomer/.test(source),'app.js resolves model names
 const orderSource=source.slice(source.indexOf('function prepareOrder('),source.indexOf("$('prepare-order').addEventListener"));
 function runOrder(loaded,items,oldDraft){
  const elements={'order-draft':{value:oldDraft},'order-status':{textContent:''}};
- const fn=new Function('stockLoaded','stockItems','$','voiceMode','document','location','let lastGeneratedOrder="";'+orderSource+';return prepareOrder();');
- const result=fn(loaded,items,id=>elements[id],false,{body:{dataset:{page:'stock'}}},{hash:''});
+ const fn=new Function('stockLoaded','stockItems','$','voiceMode','document','location','t','let lastGeneratedOrder="";'+orderSource+';return prepareOrder();');
+ const result=fn(loaded,items,id=>elements[id],false,{body:{dataset:{page:'stock'}}},{hash:''},k=>k);
  return {result,...elements};
 }
 let order=runOrder(false,[],'stale order');

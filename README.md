@@ -30,6 +30,10 @@ KhataFlow is built to be spoken to through **Wispr Flow**. Open the Assistant pa
 
 If Flow fires while nothing is focused, KhataFlow catches the text and puts it in the field. The browser microphone (Web Speech API, `hi-IN`) remains as an alternative input.
 
+## Six languages
+
+Pick **Hinglish, English, हिन्दी, ગુજરાતી, বাংলা or தமிழ்** from the switcher in the top bar (or open `/?lang=bn`). The whole interface, the assistant's spoken replies, the browser microphone's language, dates and the WhatsApp message to the supplier all follow. The offline engine understands dictation in every one of them: native digits (১২,৫০০ / ૧૨,૫૦૦), regional words for sale, payment, baaki, currency and units, and case endings on names (রমেশকে, રમેશને, ரமேஷுக்கு all resolve to *Ramesh Sharma*). Translations live in `i18n.js`; `tests/i18n.test.js` checks every language has every string.
+
 ## Understanding without an API key
 
 `parser.js` is KhataFlow's offline understanding engine. It runs in the browser, needs no key or network, and handles:
@@ -53,7 +57,8 @@ Amounts are stored in integer paise. Sales and payments contribute separately to
 
 - `server.py`: HTTP API, validation and SQLite persistence.
 - `index.html`, `styles.css`, `app.js`: interface, Wispr Flow dictation and browser interaction.
-- `parser.js`: offline understanding engine (no API key).
+- `parser.js`: offline understanding engine (no API key), six languages.
+- `i18n.js`: interface strings for all six languages.
 - `Dockerfile`, `docker-compose.yml`: self-contained launch configuration.
 
 ## Expanded intelligence lab

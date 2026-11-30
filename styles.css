@@ -64,3 +64,9 @@ body.flow-ready .entry form{border-bottom-color:#263ba9}
 body.flow-ready #wispr-help{color:#263ba9;font-weight:600}
 @media(prefers-reduced-motion:reduce){.flow-pill-bar{animation:none!important;transform:scaleX(1)}}
 @media(max-width:800px){.flow-row #wispr-focus{flex:1 1 100%}.flow-pill{font-size:14px}}
+/* Language switcher */
+.lang-pick{display:inline-flex;align-items:center;gap:6px;border:1.5px solid #211c24;border-radius:999px;background:#fffaf0;padding:0 4px 0 12px;min-height:40px;cursor:pointer}
+.lang-pick span{font:700 12px var(--sans);color:#263ba9}
+.lang-pick select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:700 13px var(--sans);color:#211c24;padding:8px 22px 8px 2px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,#211c24 50%),linear-gradient(135deg,#211c24 50%,transparent 50%);background-position:calc(100% - 10px) 52%,calc(100% - 5px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.lang-pick select:focus-visible{outline:3px solid #f15f32;outline-offset:3px;border-radius:999px}
+@media(max-width:800px){.top-right{gap:10px}.lang-pick{min-height:36px;padding-left:9px}.lang-pick span{display:none}}

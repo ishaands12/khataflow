@@ -29,9 +29,10 @@
   function normalise(text) {
     return String(text == null ? '' : text)
       .normalize('NFC')
-      .replace(/[०-९]/g, d => String(DEV_DIGITS.indexOf(d)))
-      .replace(/़/g, '')            // nukta: ज़→ज, ढ़→ढ, ड़→ड
-      .replace(/ँ/g, 'ं')      // chandrabindu → anusvara (पाँच → पांच)
+      // Devanagari, Bengali, Gujarati and Tamil digits → 0-9 (the Indic blocks share one layout)
+      .replace(/[०-९০-৯૦-૯௦-௯]/g, d => String((d.codePointAt(0) - 0x966) & 0x7F))
+      .replace(/[़়઼]/g, '')          // nukta: ज़→ज, ড়→ড, য়→য
+      .replace(/[ँঁઁ]/g, ch => String.fromCodePoint(ch.codePointAt(0) + 1)) // chandrabindu → anusvara
       .replace(/[‘’“”]/g, "'")
       .replace(/ /g, ' ')
       .toLowerCase();
@@ -156,7 +157,7 @@
   const SEND_WORDS = setOf('bheje bheja bheji bhej bhejdiye bhejdiya sent send transfer transferred भेजे भेजा भेजी');
   const RECEIVE_WORDS = setOf(`aaye aaya aayi aai aye aya ayi aa aagaye aagaya aagayi mile mila mili mil milgaye
     received receive recieved got jama deposit deposited chukaya chukaye chukai chuka lautaye lautaya wapas
-    आए आये आया आई आयी मिले मिला मिली जमा चुकाए चुकाया लौटाए`);
+    आ आए आये आया आई आयी मिले मिला मिली जमा चुकाए चुकाया लौटाए`);
   const TAKE_WORDS = setOf('liye liya li lie लिए लिया ली');
   const MONEY_WORDS = setOf(`payment paisa paise paisay cash nakad naqad nagad amount upi gpay googlepay phonepe paytm
     online neft imps rtgs cheque advance bhugtan पेमेंट पेमेन्ट पैसे पैसा नकद कैश एडवांस भुगतान ऑनलाइन`);
@@ -228,10 +229,86 @@
     for (const m of source.matchAll(TOKEN_RE)) {
       const raw = m[0];
       const type = raw === '₹' ? 'word' : /^\d/.test(raw) ? 'num' : /[\p{L}\p{M}]/u.test(raw) || raw === '%' ? 'word' : 'punct';
-      tokens.push({ n: raw, start: m.index, end: m.index + raw.length, type });
+      const token = { n: raw, start: m.index, end: m.index + raw.length, type };
+      if (type === 'word') tokens.push(...regional(token)); else tokens.push(token);
     }
     return { tokens, source };
   }
+
+  // ------------------------------------------- Gujarati, Bengali, Tamil -----
+  // Regional words are mapped onto the engine's existing vocabulary, so every rule
+  // above (roles, direction of money, dates, items) applies to them unchanged.
+  // exact: whole-word forms (verb conjugations); prefix: stems that take endings
+  // (টাকার, ரூபாய்க்கு); suffix: case endings split off names (রমেশকে → রমেশ + ko).
+  const REGIONAL = {
+    bn: {
+      exact: `দিলাম:diya দিয়েছি:diya দিই:diya দিলাম:diya বেচলাম:becha বিক্রি:becha দিয়েছে:mile দিল:mile দিলেন:mile দিয়েছেন:mile
+        পেলাম:mile পেয়েছি:mile পাই:mile এসেছে:aaye এল:aaye এসেছে:aaye এলো:aaye পাঠিয়েছে:mile পাঠাল:mile পাঠালেন:mile পাঠিয়েছেন:mile
+        পাঠালাম:bheje নিলাম:liye জমা:jama শো:sau শ:sau কত:kitna কী:kya কি:kya আজ:aaj আজকে:aaj কাল:kal গতকাল:yesterday
+        আগামীকাল:tomorrow পরশু:parso পর্যন্ত:tak মধ্যে:tak দেবে:dega দেবেন:dega দেব:dega আর:aur এবং:aur বা:ya অথবা:ya
+        না:nahi নেই:nahi হ্যাঁ:haan হাঁ:haan বাতিল:cancel দিন:din মাস:mahine পরের:agle কেজি:kg কিলো:kg বস্তা:bori প্যাকেট:packet
+        বোতল:bottle বাক্স:box পিস:piece চাল:chawal চিনি:cheeni চা:chai তেল:tel দেড়:dedh আড়াই:dhai সাড়ে:sadhe সোয়া:sava পৌনে:paune দা:bhai বাবু:bhai ভাই:bhai দিদি:didi কাকু:chacha`,
+      prefix: `টাকা:rupaye রুপি:rupaye হাজার:hazaar লাখ:lakh কোটি:crore মাল:maal জিনিস:saman বাকিতে:udhaar ধার:udhaar বাকি:baaki
+        পাওনা:baaki পেমেন্ট:payment নগদ:cash ক্যাশ:cash অর্ধেক:aadha পুরো:poora হিসাব:hisaab হিসেব:hisaab সপ্তাহ:hafte
+        সোমবার:monday মঙ্গলবার:tuesday বুধবার:wednesday বৃহস্পতিবার:thursday শুক্রবার:friday শনিবার:saturday রবিবার:sunday`,
+      suffix: [['থেকে', 'se'], ['কে', 'ko'], ['ের', 'ka'], ['র', 'ka', 'vowel']]
+    },
+    gu: {
+      exact: `આપ્યો:diya આપ્યું:diya આપ્યા:diye આપી:di વેચ્યો:becha વેચ્યું:becha વેચ્યા:becha આવ્યા:aaye આવ્યો:aaye આવી:aaye આવ્યાં:aaye
+        મળ્યા:mile મળ્યો:mile મળી:mile મળ્યાં:mile જમા:jama મોકલ્યા:bheje મોકલ્યો:bheje સો:sau કેટલા:kitna કેટલું:kitna કેટલી:kitna
+        શું:kya આજે:aaj આજ:aaj કાલે:kal કાલ:kal ગઈકાલે:yesterday આવતીકાલે:tomorrow પરમદિવસે:parso સુધી:tak સુધીમાં:tak આપશે:dega
+        આપશું:dega અને:aur અથવા:ya નહીં:nahi નથી:nahi હા:haan હાં:haan બરાબર:haan રદ:cancel દિવસ:din આવતા:agle આવતે:agle
+        નો:ka ની:ka નું:ka ના:ka થી:se કિલો:kg થેલી:bori થેલા:bori બોરી:bori પેકેટ:packet બોટલ:bottle પેટી:box પીસ:piece ચોખા:chawal
+        ખાંડ:cheeni ચા:chai તેલ:tel દોઢ:dedh અઢી:dhai સાડા:sadhe સવા:sava પોણા:paune ભાઈ:bhai બેન:didi શેઠ:seth કાકા:chacha જી:ji`,
+      prefix: `રૂપિયા:rupaye હજાર:hazaar લાખ:lakh કરોડ:crore માલ:maal સામાન:saman ઉધાર:udhaar પૈસા:paise પેમેન્ટ:payment રોકડ:cash
+        કેશ:cash અડધ:aadha પૂરા:poora પૂરું:poora બાકી:baaki હિસાબ:hisaab અઠવાડિય:hafte મહિન:mahine
+        સોમવાર:monday મંગળવાર:tuesday બુધવાર:wednesday ગુરુવાર:thursday શુક્રવાર:friday શનિવાર:saturday રવિવાર:sunday`,
+      suffix: [['ભાઈને', 'ko', '', 'ભાઈ'], ['બેનને', 'ko', '', 'બેન'], ['ને', 'ko'], ['ભાઈએ', 'ne', '', 'ભાઈ'], ['એ', 'ne'], ['ે', 'ne'],
+               ['નું', 'ka'], ['નો', 'ka'], ['ની', 'ka'], ['પાસેથી', 'se'], ['થી', 'se']]
+    },
+    ta: {
+      exact: `கொடுத்தேன்:diya கொடுத்தோம்:diya விற்றேன்:becha கொடுத்தார்:mile கொடுத்தான்:mile கொடுத்தாள்:mile கொடுத்தாங்க:mile
+        தந்தார்:mile தந்தான்:mile வந்தது:aaye வந்தன:aaye வந்துச்சு:aaye கிடைத்தது:mile கிடைச்சது:mile வாங்கினேன்:liye
+        அனுப்பினார்:mile அனுப்பினான்:mile அனுப்பினாள்:mile அனுப்பினேன்:bheje ரூ:rupaye கோடி:crore நூறு:sau பணம்:paisa
+        பேமெண்ட்:payment பாதி:aadha பாக்கி:baaki மீதி:baaki எவ்வளவு:kitna என்ன:kya கணக்கு:hisaab இன்று:aaj இன்னிக்கு:aaj
+        நேற்று:yesterday நாளை:tomorrow வரை:tak தருவார்:dega கொடுப்பார்:dega தருவான்:dega மற்றும்:aur அல்லது:ya இல்லை:nahi
+        ஆமாம்:haan ஆம்:haan சரி:haan ரத்து:cancel வேண்டாம்:cancel நாள்:din நாட்கள்:din அடுத்த:agle கிலோ:kg மூட்டை:bori
+        பாக்கெட்:packet பாட்டில்:bottle பெட்டி:box அரிசி:chawal சர்க்கரை:cheeni சீனி:cheeni டீ:chai எண்ணெய்:tel
+        அண்ணா:bhai அண்ணன்:bhai சார்:sir அக்கா:didi ஐயா:sir`,
+      prefix: `ரூபாய்:rupaye ஆயிர:hazaar லட்ச:lakh சரக்:maal பொருள:saman பொருட்:saman விற்:becha கடன:udhaar ரொக்க:cash கேஷ்:cash
+        முழு:poora வார:hafte மாத:mahine திங்கள்:monday செவ்வாய்:tuesday புதன்:wednesday வியாழன்:thursday வெள்ளி:friday
+        சனி:saturday ஞாயிறு:sunday`,
+      // Longest endings first: மீனாவுக்கு must lose வுக்கு, not just ுக்கு.
+      suffix: [['வுக்கு', 'ko'], ['ுக்கு', 'ko', '்'], ['க்கு', 'ko'], ['ிடமிருந்து', 'se', '்'], ['ிடம்', 'se', '்'],
+               ['வுடைய', 'ka'], ['வின்', 'ka'], ['ின்', 'ka', '்']]
+    }
+  };
+  for (const table of Object.values(REGIONAL)) {
+    const pairs = list => list.trim().split(/\s+/).map(p => p.split(':')).map(([w, c]) => [normalise(w), c]);
+    table.exact = new Map(pairs(table.exact));
+    table.prefix = pairs(table.prefix).sort((a, b) => b[0].length - a[0].length);
+    table.suffix = table.suffix.map(([suf, particle, restore = '', keep = '']) => ({ suf: normalise(suf), particle, restore: normalise(restore), keep: normalise(keep) }));
+  }
+  const scriptOf = s => /[ঀ-৿]/.test(s) ? 'bn' : /[઀-૿]/.test(s) ? 'gu' : /[஀-௿]/.test(s) ? 'ta' : null;
+  const VOWEL_SIGN = /[া-ৌા-ૌா-ௌ]$/;
+  function regional(tok) {
+    const table = REGIONAL[scriptOf(tok.n)];
+    if (!table) return [tok];
+    if (table.exact.has(tok.n)) return [{ ...tok, n: table.exact.get(tok.n), text: tok.n }];
+    for (const [stem, canon] of table.prefix) if (stem.length >= 2 && tok.n.startsWith(stem)) return [{ ...tok, n: canon, text: tok.n }];
+    for (const { suf, particle, restore, keep } of table.suffix) {
+      if (!tok.n.endsWith(suf) || tok.n.length - suf.length < 2) continue;
+      const base = tok.n.slice(0, tok.n.length - suf.length);
+      if (particle === 'ka' && suf.length === 1 && !VOWEL_SIGN.test(base)) continue; // মীনার, not বাজার
+      const cut = tok.start + base.length;
+      const out = [{ n: base + restore, text: base + restore, start: tok.start, end: cut, type: 'word' }];
+      if (keep) out.push({ n: 'bhai', text: keep, start: cut, end: cut, type: 'word' });
+      out.push({ n: particle, text: suf, start: cut, end: tok.end, type: 'word' });
+      return out;
+    }
+    return [tok];
+  }
+  const tokText = (t, source) => t.text || source.slice(t.start, t.end);
   const isBoundary = t => !t || (t.type === 'punct' && BOUNDARY_PUNCT.has(t.n)) || (t.type === 'word' && BOUNDARY_WORDS.has(t.n));
 
   // ------------------------------------------------------- number phrases --
@@ -333,13 +410,19 @@
     'क': 'k', 'ख': 'k', 'ग': 'g', 'घ': 'g', 'ङ': 'n', 'च': 'C', 'छ': 'C', 'ज': 'j', 'झ': 'j', 'ञ': 'n',
     'ट': 't', 'ठ': 't', 'ड': 'd', 'ढ': 'd', 'ण': 'n', 'त': 't', 'थ': 't', 'द': 'd', 'ध': 'd', 'न': 'n',
     'प': 'p', 'फ': 'f', 'ब': 'b', 'भ': 'b', 'म': 'm', 'य': '', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 's',
-    'ष': 's', 'स': 's', 'ह': 'h', 'ं': 'n', 'ृ': 'r', 'ऋ': 'r'
+    'ष': 's', 'स': 's', 'ह': 'h', 'ं': 'n', 'ृ': 'r', 'ऋ': 'r',
+    'ऱ': 'r', 'ऩ': 'n', 'ऴ': 'l', 'ळ': 'l' // Tamil ற ன ழ, Gujarati ળ
   };
-  /** Script-independent consonant skeleton: "Ramesh" and "रमेश" both → "rms". */
+  // Bengali, Gujarati and Tamil letters sit at the same offsets as Devanagari (ISCII layout).
+  const toDevanagari = s => s.replace(/[ঀ-௿]/g, ch => String.fromCodePoint(0x900 + ((ch.codePointAt(0) - 0x900) & 0x7F)));
+  /**
+   * Script-independent consonant skeleton: "Ramesh", "रमेश", "রমেশ", "રમેશ" and "ரமேஷ்" all → "rms".
+   * Voiced/unvoiced pairs are folded (g/k, d/t, b/p/v, ch/s) because Tamil script writes them alike.
+   */
   function nameKey(word) {
     let s = normalise(word);
-    if (/[ऀ-ॿ]/.test(s)) {
-      s = [...s].map(ch => (ch in DEV_CONSONANTS ? DEV_CONSONANTS[ch] : '')).join('');
+    if (/[ऀ-௿]/.test(s)) {
+      s = [...toDevanagari(s)].map(ch => (ch in DEV_CONSONANTS ? DEV_CONSONANTS[ch] : '')).join('');
     } else {
       s = s.replace(/[^a-z]/g, '')
         .replace(/chh|ch/g, 'C').replace(/sh/g, 's').replace(/kh/g, 'k').replace(/gh/g, 'g')
@@ -348,7 +431,7 @@
         .replace(/w/g, 'v').replace(/m(?=[pb])/g, 'n')
         .replace(/[aeiouy]/g, '');
     }
-    return s.replace(/(.)\1+/g, '$1');
+    return s.replace(/g/g, 'k').replace(/d/g, 't').replace(/[bvf]/g, 'p').replace(/C/g, 's').replace(/(.)\1+/g, '$1');
   }
   function sameName(a, b) {
     const na = normalise(a), nb = normalise(b);
@@ -404,7 +487,7 @@
         }
       }
     }
-    const mentionAt = (start, len) => tokens.slice(start, start + len).map(t => originalText.slice(t.start, t.end)).join(' ');
+    const mentionAt = (start, len) => tokens.slice(start, start + len).filter(t => t.n !== 'bhai').map(t => tokText(t, originalText)).join(' ');
     // 2. Pattern-based mention: "<Name> ko/ne/se/ki", "to/from <Name>", "<Name> paid".
     let mention = null;
     for (let k = 0; k < tokens.length && !mention; k++) {
@@ -448,7 +531,7 @@
       const before = tokens[best.start - 1];
       if (before && (before.n === 'to' || before.n === 'from')) particle = before.n;
     } else if (mention) {
-      spoken = tokens.slice(mention.from, mention.to + 1).filter(nameLike).map(t => originalText.slice(t.start, t.end)).join(' ');
+      spoken = tokens.slice(mention.from, mention.to + 1).filter(nameLike).map(t => tokText(t, originalText)).join(' ');
     }
     if (!spoken) return { spoken: null, match: null, candidates: [], particle };
     const resolved = matchCustomer(spoken, list);
@@ -486,11 +569,12 @@
         let b = p.i - 1;
         while (b >= 0 && itemWord(tokens[b]) && nameIdx.length < 3) nameIdx.unshift(b--);
       }
-      const name = nameIdx.map(x => originalText.slice(tokens[x].start, tokens[x].end)).join(' ');
-      const matches = name ? stockMatches(name, stock) : [];
+      const name = nameIdx.map(x => tokText(tokens[x], originalText)).join(' ');
+      const canonical = nameIdx.map(x => tokens[x].n).join(' '); // চা / ચા / டீ → chai, for stock matching
+      const matches = canonical ? stockMatches(canonical, stock) : [];
       const match = matches.length === 1 ? matches[0] : null;
       items.push({
-        name: name || '', quantity: p.value, unit: hasUnit ? originalText.slice(unitTok.start, unitTok.end) : (match ? match.unit : ''),
+        name: name || '', quantity: p.value, unit: hasUnit ? tokText(unitTok, originalText) : (match ? match.unit : ''),
         unit_family: hasUnit ? UNIT_FAMILY.get(unitTok.n) : null, stock_id: match ? match.id : null,
         stock_name: match ? match.name : null, ambiguous: matches.length > 1
       });
@@ -628,7 +712,7 @@
   // ------------------------------------------------------------ parse -----
   function parse(text, options = {}) {
     const original = normalise(text);
-    const { tokens } = tokenise(text);
+    const { tokens, source } = tokenise(text);
     const customers = options.customers || [];
     const stock = options.stock || [];
     const today = options.today || istToday();
@@ -647,7 +731,7 @@
     }
     const money = phrases.filter(p => p.kind === 'money');
     const items = extractItems(tokens, phrases, stock, original);
-    const customer = findCustomer(tokens, String(text == null ? '' : text).normalize('NFC').replace(/[०-९]/g, d => String(DEV_DIGITS.indexOf(d))), customers);
+    const customer = findCustomer(tokens, source, customers);
     const dates = extractDates(tokens, phrases, today);
 
     // Role of each money amount from the words right after it, else right before it.
@@ -717,7 +801,7 @@
       const bal = by('balance');
       if (bal.length === 1) { balance = bal[0].paise; note('balance', bal[0]); }
 
-      const noPayment = /(kuch|koi)\s+(bhi\s+)?(nahi|nahin|payment\s+nahi)|no payment|nothing (received|paid)|abhi\s+(nahi|nahin)|baad\s+m(ei|e)n?|कुछ नहीं|अभी नहीं|बाद में|later/.test(original);
+      const noPayment = /(kuch|koi)\s+(bhi\s+)?(nahi|nahin|payment\s+nahi)|no payment|nothing (received|paid)|abhi\s+(nahi|nahin)|baad\s+m(ei|e)n?|कुछ नहीं|अभी नहीं|बाद में|later|পাইনি|দেয়নি|দেয়নি|কিছু দেয়নি|મળ્યા નથી|આપ્યા નથી|કંઈ નથી|வரவில்லை|கொடுக்கவில்லை|கிடைக்கவில்லை/.test(original);
       const cashSale = /(cash|nakad|naqad|nagad|नकद|कैश)\s+(m(ei|e)n|में|pe|par)\b|\bcash (sale|diya|becha)/.test(original);
       if (paid === null) {
         if (balance !== null && sale !== null && balance <= sale) { paid = sale - balance; paidSource = 'derived'; evidence.push({ field: 'paid', paise: paid, words: 'sale − baaki' }); }
@@ -777,11 +861,13 @@
       .filter(p => p.kind === 'money' && !p.invalidPrecision).map(p => p.value);
   }
 
-  const AFFIRM = /^(haan|han|haa|ha|haanji|haan ji|ji haan|ji|yes|yep|yeah|yup|ok|okay|theek hai|thik hai|theek|thik|sahi hai|sahi|bilkul|done|confirm|confirm karo|confirm kar do|save|save karo|save kar do|kar do|kardo|haan save karo|haan save kar do|haan kar do|haan ji save kar do|yes save|yes save it|save it|go ahead|हां|हाँ|हां जी|हाँ जी|जी|जी हां|ठीक है|सही है|बिल्कुल|सेव करो|सेव कर दो|कर दो)$/;
-  const CANCEL = /^(cancel|cancel karo|cancel kar do|nahi|nahin|na|no|nope|rehne do|rahne do|chhodo|chodo|mat karo|delete|हटाओ|रद्द|रद्द करो|नहीं|नही|रहने दो|छोड़ो|छोडो|मत करो|कैंसल)$/;
+  const AFFIRM = /^(haan|han|haa|ha|haanji|haan ji|ji haan|ji|yes|yep|yeah|yup|ok|okay|theek hai|thik hai|theek|thik|sahi hai|sahi|bilkul|done|confirm|confirm karo|confirm kar do|save|save karo|save kar do|kar do|kardo|haan save karo|haan save kar do|haan kar do|haan ji save kar do|yes save|yes save it|save it|go ahead|हां|हाँ|हां जी|हाँ जी|जी|जी हां|ठीक है|सही है|बिल्कुल|सेव करो|सेव कर दो|कर दो|হ্যাঁ|হাঁ|ঠিক আছে|সেভ করো|হ্যাঁ সেভ করো|હા|હાં|બરાબર|હા સેવ કરો|ஆமாம்|ஆம்|சரி|சேவ் செய்|ஆமாம் சேவ் செய்)$/;
+  const CANCEL = /^(cancel|cancel karo|cancel kar do|nahi|nahin|na|no|nope|rehne do|rahne do|chhodo|chodo|mat karo|delete|हटाओ|रद्द|रद्द करो|नहीं|नही|रहने दो|छोड़ो|छोडो|मत करो|कैंसल|বাতিল|বাতিল করো|না|રદ|રદ કરો|ના|નહીં|ரத்து|ரத்து செய்|வேண்டாம்|இல்லை)$/;
+  // Normalise the word lists the same way as the input (চন্দ্রবিন্দু, nukta).
+  const AFFIRM_N = new RegExp(normalise(AFFIRM.source)), CANCEL_N = new RegExp(normalise(CANCEL.source));
   const clean = t => normalise(t).replace(/[.!,।?]+/g, ' ').replace(/\s+(please|plz|na|bhai|ji)$/, '').replace(/\s+/g, ' ').trim();
-  const isAffirmative = t => AFFIRM.test(clean(t));
-  const isCancel = t => CANCEL.test(clean(t));
+  const isAffirmative = t => AFFIRM_N.test(clean(t));
+  const isCancel = t => CANCEL_N.test(clean(t));
 
   return { normalise, tokenise, parse, amounts, matchCustomer, nameKey, sameName, stockMatches, isAffirmative, isCancel, istToday, addDays };
 });
