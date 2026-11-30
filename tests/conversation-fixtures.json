@@ -1,0 +1,12 @@
+[
+ {"text":"रमेश को 12500 का माल दिया","type":"sale","customer":"Ramesh","sale_paise":1250000,"paid_paise":0},
+ {"text":"Ramesh ko 12500 ka maal diya, 5000 aa gaye","type":"sale","customer":"Ramesh","sale_paise":1250000,"paid_paise":500000},
+ {"text":"Ramesh ki 5000 payment aa gayi","type":"payment","customer":"Ramesh","paid_paise":500000},
+ {"text":"ramesh ne 5000 ki payment kardi","type":"payment","customer":"Ramesh","paid_paise":500000},
+ {"text":"Ramesh ne paanch hazaar bheje","type":"payment","customer":"Ramesh","paid_paise":500000},
+ {"text":"Ramesh ko 5000 payment kar di","type":"unknown","note":"Outgoing payment must not be recorded as customer receipt."},
+ {"text":"Suresh ka kya balance hai?","type":"unknown","note":"A balance query must not produce a transaction."},
+ {"text":"Ramesh ki payment aayi","type":"payment","customer":"Ramesh","paid_paise":null},
+ {"text":"Ramesh ki 5000 payment aa gayi","type":"payment","customer":"Ramesh","paid_paise":500000},
+ {"text":"Mujhe yaad nahi payment 5000 thi ya 15000","type":"unknown","note":"Ambiguous amount must not be guessed."}
+]

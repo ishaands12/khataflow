@@ -1,0 +1,10 @@
+__pycache__
+*.pyc
+*.db
+.git
+
+.env
+.env.*
+
+data/
+*.sqlite3
