@@ -280,7 +280,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/capabilities":
-            self.json_response(HTTPStatus.OK, {'mercury': bool(os.environ.get('INCEPTION_API_KEY', '').strip())})
+            self.json_response(HTTPStatus.OK, {'mercury': bool(os.environ.get('INCEPTION_API_KEY', '').strip()), 'hosted_demo': bool(os.environ.get('VERCEL'))})
         elif self.path == "/api/state":
             with connect() as db:
                 self.json_response(HTTPStatus.OK, state(db))

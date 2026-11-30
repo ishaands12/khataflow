@@ -442,7 +442,7 @@ mountEvidence();
 function renderEngineNote(){
   let el=$('engine-note');
   if(!el){el=document.createElement('p');el.className='microcopy';el.id='engine-note';$('command-form').parentElement.append(el);}
-  el.textContent=capabilities.mercury?t('engine.mercury'):t('engine.offline');
+  el.textContent=(capabilities.mercury?t('engine.mercury'):t('engine.offline'))+(capabilities.hosted_demo?' '+t('engine.hosted'):'');
 }
 fetch('/api/capabilities').then(r=>r.json()).then(c=>{capabilities=c;renderEngineNote();}).catch(()=>{});
 

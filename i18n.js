@@ -355,7 +355,8 @@
 "sp.candidates": "Candidates: {list}. Confirm identity before saving.",
 "sp.noMatch": "No matching customer found; select or add one in the review.",
 "foot.made": "Made for conversations that keep business moving.",
-"foot.proto": "Prototype · Demo data"
+"foot.proto": "Prototype · Demo data",
+"engine.hosted": "Live demo: sample data resets after a period of inactivity."
 },
 "hinglish": {
 "lang.changed": "Theek hai, ab main Hinglish mein baat karungi.",
@@ -415,7 +416,8 @@
 "reply.changed": "Badal diya.",
 "reply.draftOpen": "Ek draft khula hai — “haan” boliye save karne ke liye, “cancel” hatane ke liye, ya koi detail badliye.",
 "order.greeting": "Namaste, in items ka rate aur availability bata dijiye:",
-"order.thanks": "Dhanyavaad."
+"order.thanks": "Dhanyavaad.",
+"engine.hosted": "Live demo: kuch der baad sample data reset ho jaata hai."
 },
 "hi": {
 "lang.label": "भाषा",
@@ -765,7 +767,8 @@
 "sp.candidates": "मिलते-जुलते कस्टमर: {list}। सेव करने से पहले पक्का कर लीजिए कि कौन है।",
 "sp.noMatch": "कोई मिलता कस्टमर नहीं मिला; जाँच में कोई चुनिए या नया जोड़िए।",
 "foot.made": "उन बातों के लिए बना, जिनसे कारोबार चलता रहता है।",
-"foot.proto": "प्रोटोटाइप · डेमो डेटा"
+"foot.proto": "प्रोटोटाइप · डेमो डेटा",
+"engine.hosted": "लाइव डेमो: कुछ देर बाद सैंपल डेटा रीसेट हो जाता है।"
 },
 "gu": {
 "lang.label": "ભાષા",
@@ -1115,7 +1118,8 @@
 "sp.candidates": "સંભવિત: {list}. સેવ કરતાં પહેલાં કોણ છે તે કન્ફર્મ કરો.",
 "sp.noMatch": "કોઈ મળતો કસ્ટમર ન મળ્યો; તપાસમાં પસંદ કરો અથવા નવો ઉમેરો.",
 "foot.made": "ધંધો ચાલતો રાખતી વાતચીત માટે બનાવેલું.",
-"foot.proto": "પ્રોટોટાઇપ · ડેમો ડેટા"
+"foot.proto": "પ્રોટોટાઇપ · ડેમો ડેટા",
+"engine.hosted": "લાઇવ ડેમો: થોડા સમય પછી સેમ્પલ ડેટા રીસેટ થાય છે."
 },
 "bn": {
 "lang.label": "ভাষা",
@@ -1465,7 +1469,8 @@
 "sp.candidates": "সম্ভাব্য: {list}। সেভ করার আগে মানুষটা ঠিক কিনা নিশ্চিত হয়ে নিন।",
 "sp.noMatch": "মেলে এমন কাস্টমার পাওয়া যায়নি; রিভিউতে বাছুন বা নতুন যোগ করুন।",
 "foot.made": "যে কথায় ব্যবসা চলে, তার জন্যই তৈরি।",
-"foot.proto": "প্রোটোটাইপ · ডেমো ডেটা"
+"foot.proto": "প্রোটোটাইপ · ডেমো ডেটা",
+"engine.hosted": "লাইভ ডেমো: কিছুক্ষণ পরে স্যাম্পল ডেটা রিসেট হয়ে যায়।"
 },
 "ta": {
 "lang.label": "மொழி",
@@ -1815,7 +1820,8 @@
 "sp.candidates": "பொருந்தக்கூடியவர்கள்: {list}. சேவ் செய்யும் முன் யார் என்று உறுதி செய்யுங்க.",
 "sp.noMatch": "பொருந்தும் கஸ்டமர் இல்லை; சரிபார்ப்பில் ஒருவரைத் தேர்ந்தெடுங்க அல்லது சேருங்க.",
 "foot.made": "வியாபாரத்தை நகர்த்தும் உரையாடல்களுக்காக உருவாக்கப்பட்டது.",
-"foot.proto": "மாதிரி பதிப்பு · டெமோ தரவு"
+"foot.proto": "மாதிரி பதிப்பு · டெமோ தரவு",
+"engine.hosted": "லைவ் டெமோ: சிறிது நேரம் கழித்து மாதிரி டேட்டா ரீசெட் ஆகும்."
 }
 };
   const EXAMPLES = {
